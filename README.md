@@ -37,6 +37,7 @@
 | **🛡️ Santuário de Enfo (Clássico v3.8)** | 40 rounds contínuos em levas cronometradas (as ondas acumulam se você demorar!) + **Modo Infinito (41+)**. Inclui Fonte de Cura, Mercador e regra **Anti-Clog** (65 aviso / 90 teleporta 5 monstros comuns ao Portal). | 100 vidas no Normal (25 no Impossível). Vença derrotando **Azazel, S'lai Screamer**. |
 | **💀 Arena Survival (Infinito)** | Arena aberta **2,1× maior** com **8 portais ao redor** e hordas perseguindo os jogadores o tempo todo. Conta com **4 Altares de Runas** fixos. | **Sem Portal de Vidas — morreu, acabou!** Recorde salvo no navegador. |
 | **👑 Duelo de Chefes (Boss Rush)** | **Zero creeps comuns!** Comece no Nível 3 com `520g` e enfrente apenas chefes cada vez mais fortes, cada um com sua mecânica exclusiva e telegrafada. | **Permadeath** na arena aberta maior com 4 Altares de Runas. |
+| **⚔ Duelo PvP (1v1–4v4 / Bot IA)** | **Time Azul vs Time Vermelho** na arena aberta sem creeps! Comece no Nível 6 com `1200g` (`+650g` e `+2 Lv` por round), 4 Altares de Runas e zero fogo amigo. | **Melhor de 5** (primeiro time a 3 vitórias). Solo contra Bot IA ou online! |
 
 ### Os 6 Chefes e suas Mecânicas Exclusivas
 - **Gorgon, Brutamontes de Pedra** — *Golpe Sísmico em Cruz* (crateras explosivas telegrafadas).

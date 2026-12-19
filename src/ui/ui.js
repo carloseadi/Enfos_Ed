@@ -259,10 +259,14 @@ window.ENFOS = window.ENFOS || {};
           this.el.hudDiffTag.style.color = dm.color;
           this.el.hudDiffTag.style.borderColor = dm.color;
         }
+        const isPvp = info.mode === "pvp";
         const isSurv = info.mode === "survival" || info.mode === "boss_rush";
-        if (this.el.lifeLabel) this.el.lifeLabel.textContent = info.mode === "boss_rush" ? "BOSS RUSH · TEMPO" : isSurv ? "SURVIVAL · TEMPO" : "SANTUÁRIO";
-        if (this.el.lifeIcon) this.el.lifeIcon.innerHTML = isSurv ? "⏱" : ICONS.heart;
-        if (this.el.lifeBanner) this.el.lifeBanner.classList.toggle("survival-mode", isSurv);
+        if (this.el.lifeLabel) this.el.lifeLabel.textContent = isPvp ? "DUELO · PLACAR" : info.mode === "boss_rush" ? "BOSS RUSH · TEMPO" : isSurv ? "SURVIVAL · TEMPO" : "SANTUÁRIO";
+        if (this.el.lifeIcon) this.el.lifeIcon.innerHTML = isPvp ? "⚔" : isSurv ? "⏱" : ICONS.heart;
+        if (this.el.lifeBanner) {
+          this.el.lifeBanner.classList.toggle("survival-mode", isSurv);
+          this.el.lifeBanner.classList.toggle("pvp-mode", isPvp);
+        }
         this.el.hudPortrait.innerHTML = ICONS[cls.portrait];
         this.el.hudHeroName.textContent = cls.name;
         this.el.hudAttrBadge.textContent = cls.primaryAttr;
@@ -272,6 +276,7 @@ window.ENFOS = window.ENFOS || {};
         this.updateMicButtons();
         this.renderHudVoiceStrip();
         this.renderer.resize();
+        requestAnimationFrame(() => this.renderer.resize());
         this.buildSkillsRow();
       };
       this.net.onBackToLobby = () => {
@@ -369,17 +374,20 @@ window.ENFOS = window.ENFOS || {};
         this.el.mpLobbyClass.value = me.classId;
         this.el.btnMpReady.textContent = me.ready ? "✓ Pronto" : "Ficar Pronto";
       }
-      this.el.mpPlayersList.innerHTML = room.players.map((p) => {
+      this.el.mpPlayersList.innerHTML = room.players.map((p, idx) => {
         const cls = CLASS_MAP[p.classId];
         const vs = this.voice ? this.voice.getPeerState(p.id) : { active: false, muted: false, speaking: false };
         const isMe = p.id === this.net.playerId;
+        const teamBadge = room.mode === "pvp"
+          ? `<span class="mp-team-tag ${idx % 2 === 0 ? "blue" : "red"}">${idx % 2 === 0 ? "AZUL" : "VERM."}</span>`
+          : "";
         const micLabel = vs.active ? (vs.muted ? "🔇" : vs.speaking ? "🟢 🎤" : "🎤") : "—";
         const muteBtn = !isMe && this.voice && vs.active
           ? `<button class="btn-mute-peer" data-mute-peer="${p.id}" title="Mutar/Desmutar jogador">${this.voice.isPeerMuted(p.id) ? "🔇" : "🔊"}</button>`
           : "";
         return `
           <div class="mp-player-row ${isMe ? "me" : ""} ${vs.speaking ? "speaking" : ""}">
-            <div class="mp-p-name">${p.isHost ? "👑 " : ""}${p.name}</div>
+            <div class="mp-p-name">${p.isHost ? "👑 " : ""}${p.name}${teamBadge}</div>
             <div class="mp-p-class">${cls ? cls.name : p.classId} <small style="color:#6be09a">🌳${p.talentPts || 0}</small></div>
             <div class="mp-p-voice">${micLabel} ${muteBtn}</div>
             <div class="mp-p-state ${p.ready ? "ok" : ""}">${p.ready ? "PRONTO" : "Aguardando"}</div>
@@ -394,16 +402,17 @@ window.ENFOS = window.ENFOS || {};
     }
 
     bindEvents() {
-      // Mode select cards (Enfo's Classic vs Survival!)
+      // Mode select cards (Enfo's Classic vs Survival vs Boss Rush vs PvP!)
       this.el.modeScreen.querySelectorAll("[data-mode]").forEach((card) => {
         card.addEventListener("click", () => {
           this.game.audio.unlock();
-          this.game.gameMode = card.dataset.mode === "survival" ? "survival" : card.dataset.mode === "boss_rush" ? "boss_rush" : "enfos";
+          this.game.gameMode = card.dataset.mode === "pvp" ? "pvp" : card.dataset.mode === "survival" ? "survival" : card.dataset.mode === "boss_rush" ? "boss_rush" : "enfos";
           if (this.el.csModeLabel) {
             this.el.csModeLabel.textContent =
-              this.game.gameMode === "boss_rush" ? "DUELO DE CHEFES (BOSS RUSH)"
-                : this.game.gameMode === "survival" ? "ARENA SURVIVAL (INFINITO)"
-                  : "SANTUÁRIO DE ENFO (v3.8)";
+              this.game.gameMode === "pvp" ? "DUELO PVP (1v1–4v4 · BOT IA)"
+                : this.game.gameMode === "boss_rush" ? "DUELO DE CHEFES (BOSS RUSH)"
+                  : this.game.gameMode === "survival" ? "ARENA SURVIVAL (INFINITO)"
+                    : "SANTUÁRIO DE ENFO (v3.8)";
           }
           this.el.modeScreen.classList.add("hidden");
           this.el.csScreen.classList.remove("hidden");
@@ -514,22 +523,23 @@ window.ENFOS = window.ENFOS || {};
 
     openDifficultyModal() {
       const cls = CLASS_MAP[this.selectedClassId];
+      const isPvp = this.game.gameMode === "pvp";
       const isSurv = this.game.gameMode === "survival" || this.game.gameMode === "boss_rush";
-      this.el.diffHeroName.textContent = `${cls.name} · ${this.game.gameMode === "boss_rush" ? "Boss Rush" : isSurv ? "Survival" : "Enfo's"}`;
+      this.el.diffHeroName.textContent = `${cls.name} · ${isPvp ? "Duelo PvP" : this.game.gameMode === "boss_rush" ? "Boss Rush" : isSurv ? "Survival" : "Enfo's"}`;
       const keys = ["easy", "normal", "hard", "insane", "impossible"];
       this.el.diffCards.innerHTML = keys.map((k) => {
         const d = DIFF_MULT[k];
         return `
           <button class="diff-card ${this.game.difficulty === k ? "selected" : ""}" data-diff-key="${k}" style="--diff-col:${d.color}">
             <div class="dc-title">${d.label}</div>
-            <div class="dc-desc">${d.desc}</div>
+            <div class="dc-desc">${isPvp ? "Ajusta apenas o bônus de Talentos ganho no fim do duelo." : d.desc}</div>
             <div class="dc-stats">
-              <div><span>Horda</span><b>${Math.round(d.count * 100)}%</b></div>
-              <div><span>HP Inim.</span><b>${d.hp.toFixed(2)}×</b></div>
-              <div><span>Dano Inim.</span><b>${d.dmg.toFixed(2)}×</b></div>
-              <div><span>Vel. / Arm</span><b>${Math.round((d.spd || 1) * 100)}% / +${d.armorAdd || 0}</b></div>
-              <div><span>Ouro / XP</span><b class="dc-gold">${Math.round(d.gold * 100)}% / ${Math.round((d.xp || 1) * 100)}%</b></div>
-              <div><span>Vidas</span><b>${isSurv ? "1 (Morreu Fim)" : d.lives}</b></div>
+              <div><span>Horda</span><b>${isPvp ? "Sem creeps" : Math.round(d.count * 100) + "%"}</b></div>
+              <div><span>HP Inim.</span><b>${isPvp ? "100%" : d.hp.toFixed(2) + "×"}</b></div>
+              <div><span>Dano Inim.</span><b>${isPvp ? "PvP 0.36×" : d.dmg.toFixed(2) + "×"}</b></div>
+              <div><span>Vel. / Arm</span><b>${isPvp ? "Normal" : Math.round((d.spd || 1) * 100) + "% / +" + (d.armorAdd || 0)}</b></div>
+              <div><span>Ouro / XP</span><b class="dc-gold">${isPvp ? "+650g/R" : Math.round(d.gold * 100) + "% / " + Math.round((d.xp || 1) * 100) + "%"}</b></div>
+              <div><span>Vidas</span><b>${isPvp ? "Melhor de 5" : isSurv ? "1 (Morreu Fim)" : d.lives}</b></div>
             </div>
           </button>
         `;
@@ -559,11 +569,15 @@ window.ENFOS = window.ENFOS || {};
       this.lastEndState = "";
       this.game.startNewGame(this.selectedClassId, this.game.difficulty, this.el.allyToggle.checked, this.game.gameMode);
       if (this.renderer && this.renderer.setGameMode) this.renderer.setGameMode(this.game.gameMode);
+      const isPvp = this.game.gameMode === "pvp";
       const isSurv = this.game.gameMode === "survival" || this.game.gameMode === "boss_rush";
       const isBossRush = this.game.gameMode === "boss_rush";
-      if (this.el.lifeLabel) this.el.lifeLabel.textContent = isBossRush ? "BOSS RUSH · TEMPO" : isSurv ? "SURVIVAL · TEMPO" : "SANTUÁRIO";
-      if (this.el.lifeIcon) this.el.lifeIcon.innerHTML = isSurv ? "⏱" : ICONS.heart;
-      if (this.el.lifeBanner) this.el.lifeBanner.classList.toggle("survival-mode", isSurv);
+      if (this.el.lifeLabel) this.el.lifeLabel.textContent = isPvp ? "DUELO · PLACAR" : isBossRush ? "BOSS RUSH · TEMPO" : isSurv ? "SURVIVAL · TEMPO" : "SANTUÁRIO";
+      if (this.el.lifeIcon) this.el.lifeIcon.innerHTML = isPvp ? "⚔" : isSurv ? "⏱" : ICONS.heart;
+      if (this.el.lifeBanner) {
+        this.el.lifeBanner.classList.toggle("survival-mode", isSurv);
+        this.el.lifeBanner.classList.toggle("pvp-mode", isPvp);
+      }
       const dm = DIFF_MULT[this.game.difficulty] || DIFF_MULT.normal;
       if (this.el.hudDiffTag) {
         this.el.hudDiffTag.textContent = dm.label.toUpperCase();
@@ -723,62 +737,86 @@ window.ENFOS = window.ENFOS || {};
       const h = g.hero;
       const s = h.stats;
 
-      // Top HUD (Enfo's v3.8 vs Arena Survival vs Boss Rush!)
+      // Top HUD (Enfo's v3.8 vs Arena Survival vs Boss Rush vs Duelo PvP!)
+      const isPvp = g.gameMode === "pvp";
       const isSurv = g.gameMode === "survival" || g.gameMode === "boss_rush";
       const isBossRush = g.gameMode === "boss_rush";
-      this.el.hudRound.textContent = isBossRush ? `Chefe ${g.round} (∞)` : isSurv ? `Horda ${g.round} (∞)` : (g.infiniteMode ? `${g.round} (∞)` : `${g.round} / ${TOTAL_ROUNDS}`);
-      const aliveCount = g.enemies.length;
-      const queuedCount = g.isMultiplayer ? (g._netQueued || 0) : (g.spawnQueue.length + g.pulseQueue.reduce((a, b) => a + b.length, 0));
-      if (g.wavePhase === "prep") {
-        this.el.hudWaveState.textContent = "PREPARAÇÃO";
-        this.el.hudWaveInfo.textContent = `${Math.ceil(g.prepTimer)}s`;
-        this.el.btnNextWave.disabled = false;
-        this.el.btnNextWave.textContent = `▶ Iniciar (+${Math.max(0, Math.round(g.prepTimer * 4))}g)`;
-      } else if (g.wavePhase === "spawning") {
-        this.el.hudWaveState.textContent = isBossRush ? "CHEGANDO" : `LEVA ${Math.max(1, g.pulseIndex)}/${g.pulseTotal || 1}`;
-        this.el.hudWaveInfo.textContent = isBossRush ? `${aliveCount} chefes` : `${aliveCount} vivos · +${queuedCount}`;
-        this.el.btnNextWave.disabled = true;
-        this.el.btnNextWave.textContent = "Em combate";
-      } else if (g.wavePhase === "boss_fight") {
-        this.el.hudWaveState.textContent = "DUELO";
-        this.el.hudWaveInfo.textContent = `${aliveCount} chefe(s)`;
-        this.el.btnNextWave.disabled = true;
-        this.el.btnNextWave.textContent = "Elimine o Chefe";
-      } else if (g.wavePhase === "break") {
-        this.el.hudWaveState.textContent = isBossRush ? `CHEFE ${g.round + 1}` : isSurv ? `HORDA ${g.round + 1}` : `PRÓX. R${g.round + 1}`;
-        this.el.hudWaveInfo.textContent = `${Math.ceil(g.prepTimer)}s · ${aliveCount} vivos`;
-        this.el.btnNextWave.disabled = false;
-        this.el.btnNextWave.textContent = `▶ ${isBossRush ? "C" : isSurv ? "H" : "R"}${g.round + 1} (+${Math.max(0, Math.round(g.prepTimer * 4))}g)`;
-      } else {
-        this.el.hudWaveState.textContent = "FINAL";
-        this.el.hudWaveInfo.textContent = `${aliveCount} vivos`;
-        this.el.btnNextWave.disabled = true;
-        this.el.btnNextWave.textContent = "Última onda";
-      }
-      if (this.el.hudClogPill && this.el.hudClogVal) {
-        const showClog = !isSurv && aliveCount >= (CLOG_WARN || 65);
-        this.el.hudClogPill.classList.toggle("hidden", !showClog);
-        this.el.hudClogPill.classList.toggle("critical", aliveCount >= (CLOG_LIMIT || 90));
-        this.el.hudClogVal.textContent = `${aliveCount} / ${CLOG_LIMIT || 90}`;
-      }
-      if (g.currentWave) {
-        const dm = DIFF_MULT[g.difficulty] || DIFF_MULT.normal;
-        if (g.wavePhase === "prep") {
-          const names = g.currentWave.groups.map((gr) => {
-            const cnt = !gr.type.startsWith("boss") ? Math.max(1, Math.round(gr.count * dm.count)) : gr.count;
-            return `${cnt}× ${ENEMIES[gr.type].name.split(",")[0]}`;
-          }).join(" · ");
-          this.el.hudWavePreview.textContent = `Próx: ${names}`;
-        } else if (g.wavePhase === "break") {
-          const nxt = isBossRush ? getBossRushWave(g.round + 1) : isSurv ? getSurvivalWave(g.round + 1) : getWave(g.round + 1);
-          this.el.hudWavePreview.textContent = `Próx: ${nxt.name}`;
+      if (isPvp) {
+        const s0 = (g.pvpScore && g.pvpScore[0]) || 0;
+        const s1 = (g.pvpScore && g.pvpScore[1]) || 0;
+        const alive0 = (g.heroes || []).filter((hh) => hh.team === 0 && hh.alive).length;
+        const alive1 = (g.heroes || []).filter((hh) => hh.team === 1 && hh.alive).length;
+        this.el.hudRound.textContent = `PVP R${g.round}`;
+        if (g.pvpPhase === "prep") {
+          this.el.hudWaveState.textContent = "PREPARAÇÃO";
+          this.el.hudWaveInfo.textContent = `${Math.max(1, Math.ceil(g.pvpTimer || 0))}s`;
+        } else if (g.pvpPhase === "round_end") {
+          this.el.hudWaveState.textContent = "FIM DO ROUND";
+          this.el.hudWaveInfo.textContent = `Próx. em ${Math.max(1, Math.ceil(g.pvpTimer || 0))}s`;
         } else {
-          this.el.hudWavePreview.textContent = g.currentWave.name;
+          this.el.hudWaveState.textContent = "LUTEM!";
+          this.el.hudWaveInfo.textContent = `Azul ${alive0} × ${alive1} Verm.`;
         }
+        this.el.btnNextWave.disabled = true;
+        this.el.btnNextWave.textContent = "Duelo PvP";
+        if (this.el.hudClogPill) this.el.hudClogPill.classList.add("hidden");
+        this.el.hudWavePreview.textContent = `Primeiro a ${g.pvpTargetWins || 3} vitórias · Zero creeps!`;
+        this.el.hudLives.textContent = `AZUL ${s0} × ${s1} VERM.`;
+      } else {
+        this.el.hudRound.textContent = isBossRush ? `Chefe ${g.round} (∞)` : isSurv ? `Horda ${g.round} (∞)` : (g.infiniteMode ? `${g.round} (∞)` : `${g.round} / ${TOTAL_ROUNDS}`);
+        const aliveCount = g.enemies.length;
+        const queuedCount = g.isMultiplayer ? (g._netQueued || 0) : (g.spawnQueue.length + g.pulseQueue.reduce((a, b) => a + b.length, 0));
+        if (g.wavePhase === "prep") {
+          this.el.hudWaveState.textContent = "PREPARAÇÃO";
+          this.el.hudWaveInfo.textContent = `${Math.ceil(g.prepTimer)}s`;
+          this.el.btnNextWave.disabled = false;
+          this.el.btnNextWave.textContent = `▶ Iniciar (+${Math.max(0, Math.round(g.prepTimer * 4))}g)`;
+        } else if (g.wavePhase === "spawning") {
+          this.el.hudWaveState.textContent = isBossRush ? "CHEGANDO" : `LEVA ${Math.max(1, g.pulseIndex)}/${g.pulseTotal || 1}`;
+          this.el.hudWaveInfo.textContent = isBossRush ? `${aliveCount} chefes` : `${aliveCount} vivos · +${queuedCount}`;
+          this.el.btnNextWave.disabled = true;
+          this.el.btnNextWave.textContent = "Em combate";
+        } else if (g.wavePhase === "boss_fight") {
+          this.el.hudWaveState.textContent = "DUELO";
+          this.el.hudWaveInfo.textContent = `${aliveCount} chefe(s)`;
+          this.el.btnNextWave.disabled = true;
+          this.el.btnNextWave.textContent = "Elimine o Chefe";
+        } else if (g.wavePhase === "break") {
+          this.el.hudWaveState.textContent = isBossRush ? `CHEFE ${g.round + 1}` : isSurv ? `HORDA ${g.round + 1}` : `PRÓX. R${g.round + 1}`;
+          this.el.hudWaveInfo.textContent = `${Math.ceil(g.prepTimer)}s · ${aliveCount} vivos`;
+          this.el.btnNextWave.disabled = false;
+          this.el.btnNextWave.textContent = `▶ ${isBossRush ? "C" : isSurv ? "H" : "R"}${g.round + 1} (+${Math.max(0, Math.round(g.prepTimer * 4))}g)`;
+        } else {
+          this.el.hudWaveState.textContent = "FINAL";
+          this.el.hudWaveInfo.textContent = `${aliveCount} vivos`;
+          this.el.btnNextWave.disabled = true;
+          this.el.btnNextWave.textContent = "Última onda";
+        }
+        if (this.el.hudClogPill && this.el.hudClogVal) {
+          const showClog = !isSurv && aliveCount >= (CLOG_WARN || 65);
+          this.el.hudClogPill.classList.toggle("hidden", !showClog);
+          this.el.hudClogPill.classList.toggle("critical", aliveCount >= (CLOG_LIMIT || 90));
+          this.el.hudClogVal.textContent = `${aliveCount} / ${CLOG_LIMIT || 90}`;
+        }
+        if (g.currentWave) {
+          const dm = DIFF_MULT[g.difficulty] || DIFF_MULT.normal;
+          if (g.wavePhase === "prep") {
+            const names = g.currentWave.groups.map((gr) => {
+              const cnt = !gr.type.startsWith("boss") ? Math.max(1, Math.round(gr.count * dm.count)) : gr.count;
+              return `${cnt}× ${ENEMIES[gr.type].name.split(",")[0]}`;
+            }).join(" · ");
+            this.el.hudWavePreview.textContent = `Próx: ${names}`;
+          } else if (g.wavePhase === "break") {
+            const nxt = isBossRush ? getBossRushWave(g.round + 1) : isSurv ? getSurvivalWave(g.round + 1) : getWave(g.round + 1);
+            this.el.hudWavePreview.textContent = `Próx: ${nxt.name}`;
+          } else {
+            this.el.hudWavePreview.textContent = g.currentWave.name;
+          }
+        }
+        this.el.hudLives.textContent = isSurv ? fmtTime(g.survivalTime) : `${g.lives} / ${g.maxLives}`;
       }
-      this.el.hudLives.textContent = isSurv ? fmtTime(g.survivalTime) : `${g.lives} / ${g.maxLives}`;
       this.el.hudGold.textContent = U.fmt(g.gold);
-      this.el.hudKills.textContent = g.kills;
+      this.el.hudKills.textContent = isPvp ? `${h.pvpKills || 0}/${h.pvpDeaths || 0}` : g.kills;
 
       // Banner inside canvas
       if (g.banner) {
@@ -1502,6 +1540,7 @@ window.ENFOS = window.ENFOS || {};
 
     showEndgame(victory) {
       const g = this.game;
+      const isPvp = g.gameMode === "pvp";
       const isSurv = g.gameMode === "survival" || g.gameMode === "boss_rush";
       const isBossRush = g.gameMode === "boss_rush";
       this.el.endModal.classList.remove("hidden");
@@ -1510,7 +1549,21 @@ window.ENFOS = window.ENFOS || {};
       const talBanner = `<div class="eg-talent-banner">🌳 +${earnedNow} Ponto(s) de Talento ganho(s)! &nbsp;(Total acumulado: ${talTotal} / ${MAX_TALENT_POINTS || 100})</div>`;
       if (this.auth && this.auth.user && this.auth.isOffline) this.auth.syncLocalEndgame(g.talents);
       this.refreshTalentBadges();
-      if (isSurv) {
+      if (isPvp) {
+        const s0 = (g.pvpScore && g.pvpScore[0]) || 0;
+        const s1 = (g.pvpScore && g.pvpScore[1]) || 0;
+        const winTeam = g.pvpWinner === 0 || g.pvpWinner === 1 ? g.pvpWinner : (s0 >= s1 ? 0 : 1);
+        const myTeam = g.hero && typeof g.hero.team === "number" ? g.hero.team : 0;
+        const myWin = myTeam === winTeam;
+        this.el.endKicker.textContent = `DUELO PVP · TIME ${winTeam === 0 ? "AZUL" : "VERMELHO"} VENCEU`;
+        this.el.endTitle.textContent = myWin ? "Vitória no Duelo!" : "Derrota no Duelo!";
+        this.el.endDesc.textContent = `Placar final: Time Azul ${s0} × ${s1} Time Vermelho em ${g.round} rounds.`;
+        this.el.endStats.innerHTML = `
+          <div class="eg-stat"><span class="k">PLACAR</span><span class="v">${s0} × ${s1}</span></div>
+          <div class="eg-stat"><span class="k">SEU K / D</span><span class="v">${g.hero.pvpKills || 0} / ${g.hero.pvpDeaths || 0}</span></div>
+          <div class="eg-stat"><span class="k">NÍVEL</span><span class="v">${g.hero.level}</span></div>
+        ` + talBanner;
+      } else if (isSurv) {
         const best = g.bestSurvival ? `${fmtTime(g.bestSurvival.time)} (${isBossRush ? "C" : "H"}${g.bestSurvival.round})` : fmtTime(g.survivalTime);
         this.el.endKicker.textContent = isBossRush ? "BOSS RUSH · PERMADEATH" : "MODO SURVIVAL · PERMADEATH";
         this.el.endTitle.textContent = isBossRush ? "Derrotado pelos Chefes!" : "Você Caiu na Arena!";
@@ -1537,13 +1590,13 @@ window.ENFOS = window.ENFOS || {};
       }
       this.el.endActions.innerHTML = `
         <button class="btn-talent-open" id="eg-talents">🌳 Árvore de Talentos (${talTotal}/${MAX_TALENT_POINTS || 100})</button>
-        ${victory && !isSurv ? `<button class="btn-primary-gold" id="eg-inf">Modo Infinito (Round ${TOTAL_ROUNDS + 1}+)</button>` : ""}
-        <button class="${victory && !isSurv ? "btn-secondary" : "btn-primary-gold"}" id="eg-retry">Jogar Novamente</button>
+        ${victory && !isSurv && !isPvp ? `<button class="btn-primary-gold" id="eg-inf">Modo Infinito (Round ${TOTAL_ROUNDS + 1}+)</button>` : ""}
+        <button class="${victory && !isSurv && !isPvp ? "btn-secondary" : "btn-primary-gold"}" id="eg-retry">Jogar Novamente</button>
         <button class="btn-secondary" id="eg-menu">Trocar Classe</button>
       `;
       const talBtn = document.getElementById("eg-talents");
       if (talBtn) talBtn.addEventListener("click", () => this.openTalentModal());
-      if (victory && !isSurv) {
+      if (victory && !isSurv && !isPvp) {
         document.getElementById("eg-inf").addEventListener("click", () => {
           this.el.endModal.classList.add("hidden");
           this.lastEndState = "";

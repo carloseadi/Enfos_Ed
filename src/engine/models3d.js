@@ -888,7 +888,8 @@ window.ENFOS = window.ENFOS || {};
       const torso = add(body, lathePts([[0.55 * s, 0], [0.52 * s, 0.4 * s], [0.9 * s, 1.28 * s], [0.82 * s, 1.78 * s], [0.32 * s, 1.9 * s]], 12), mat, 0, legH, 0);
       torso.scale.set(tScale, 1, 0.8);
 
-      if (e.kind === "golem" || e.def.id === "boss_ignaroth") {
+      const defId = (e.def && e.def.id) || e.defId || "";
+      if (e.kind === "golem" || defId === "boss_ignaroth") {
         add(torso, new THREE.OctahedronGeometry(0.46 * s, 0), acc, 0, 1.1 * s, 0.62 * s, 0, 0, 0, false);
       }
 
@@ -931,8 +932,8 @@ window.ENFOS = window.ENFOS || {};
         for (const sx of [-1, 1]) {
           add(head, tube([[sx * 0.36 * s, 0.32 * s, 0], [sx * 0.78 * s, 0.78 * s, -0.1 * s], [sx * 0.96 * s, 1.25 * s, 0.25 * s]], 0.15 * s, 10, 6), dark);
         }
-        if (e.kind === "demon" || e.def.id === "boss_azazel") {
-          const wMat = matStd(e.def.id === "boss_azazel" ? 0x380f40 : 0x73141c, 0.58, 0.2, { side: THREE.DoubleSide });
+        if (e.kind === "demon" || defId === "boss_azazel") {
+          const wMat = matStd(defId === "boss_azazel" ? 0x380f40 : 0x73141c, 0.58, 0.2, { side: THREE.DoubleSide });
           wingL = add(body, makeWingGeo(2.8 * s, 2.2 * s), wMat, -0.45 * s, legH + 1.5 * s, -0.58 * s, 0, Math.PI - 0.35, 0.15);
           wingR = add(body, makeWingGeo(2.8 * s, 2.2 * s), wMat, 0.45 * s, legH + 1.5 * s, -0.58 * s, 0, 0.35, 0.15);
         }

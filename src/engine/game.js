@@ -170,7 +170,22 @@ window.ENFOS = window.ENFOS || {};
     }
 
     isOpenArena() {
-      return this.gameMode === "survival" || this.gameMode === "boss_rush";
+      return this.gameMode === "survival" || this.gameMode === "boss_rush" || this.gameMode === "pvp";
+    }
+
+    isPvp() {
+      return this.gameMode === "pvp";
+    }
+
+    targetsFor(actor) {
+      if (!this.isPvp()) return this.enemies;
+      const team = actor && typeof actor.team === "number" ? actor.team : (this.hero ? this.hero.team : 0);
+      return this.heroes.filter((hh) => hh.alive && hh.team !== team);
+    }
+
+    sameTeam(a, b) {
+      if (!this.isPvp()) return true;
+      return !a || !b || a.team === b.team;
     }
 
     getWorld() {
@@ -202,8 +217,9 @@ window.ENFOS = window.ENFOS || {};
     }
 
     startNewGame(classId, difficulty = "normal", useAlly = false, mode = this.gameMode) {
-      this.gameMode = mode === "survival" ? "survival" : mode === "boss_rush" ? "boss_rush" : "enfos";
+      this.gameMode = mode === "pvp" ? "pvp" : mode === "survival" ? "survival" : mode === "boss_rush" ? "boss_rush" : "enfos";
       const isOpen = this.isOpenArena();
+      const isPvp = this.gameMode === "pvp";
       const isBossRush = this.gameMode === "boss_rush";
       this.difficulty = difficulty;
       this.useAlly = useAlly;
@@ -223,7 +239,12 @@ window.ENFOS = window.ENFOS || {};
       this.talentAwardedThisRun = false;
       this.maxLives = isOpen ? 1 : dm.lives;
       this.lives = this.maxLives;
-      this._gold = (isBossRush ? 520 : isOpen ? 240 : 185) + Math.round(this.talentBonus.startGold || 0);
+      this._gold = (isPvp ? 1200 : isBossRush ? 520 : isOpen ? 240 : 185) + Math.round(this.talentBonus.startGold || 0);
+      this.pvpScore = [0, 0];
+      this.pvpTargetWins = 3;
+      this.pvpPhase = "prep";
+      this.pvpTimer = 4;
+      this.pvpWinner = -1;
       this.kills = 0;
       this.round = 1;
       this.passiveGoldTimer = 0;
@@ -247,21 +268,34 @@ window.ENFOS = window.ENFOS || {};
       this.moveMarker = null;
 
       this.isMultiplayer = false;
-      this.hero = this.createHero(classId, false, 700, isOpen ? 420 : 625);
+      this.hero = this.createHero(classId, false, isPvp ? 420 : 700, isOpen ? 420 : 625);
+      this.hero.team = 0;
       this.hero.gold = this._gold;
       this.hero.playerId = "local";
       this.hero.name = CLASSES.find((c) => c.id === classId).name;
-      if (isBossRush) {
-        this.hero.level = 3;
-        this.hero.skillPoints = 2;
-        this.hero.xpNext = xpForLevel(3);
+      if (isPvp || isBossRush) {
+        this.hero.level = isPvp ? 6 : 3;
+        this.hero.skillPoints = isPvp ? 5 : 2;
+        this.hero.xpNext = xpForLevel(this.hero.level);
         this.recalcStats(this.hero);
         this.hero.hp = this.hero.stats.maxHp;
         this.hero.mp = this.hero.stats.maxMp;
       }
       this.ally = null;
       this.heroes = [this.hero];
-      if (useAlly) {
+      if (isPvp) {
+        const botChoices = CLASSES.filter((c) => c.id !== classId);
+        const botCls = botChoices[Math.floor(Math.random() * botChoices.length)] || CLASSES[0];
+        const bot = this.createHero(botCls.id, true, 980, 420);
+        bot.team = 1; bot.isPvpBot = true;
+        bot.name = `Bot ${botCls.name}`;
+        bot.level = 6; bot.skillPoints = 5; bot.xpNext = xpForLevel(6);
+        bot.gold = 1200;
+        this.recalcStats(bot);
+        bot.hp = bot.stats.maxHp; bot.mp = bot.stats.maxMp;
+        this.heroes.push(bot);
+        this.showBanner("⚔ DUELO PVP — ROUND 1", "Melhor de 5 (primeiro a 3 vitórias) · Compre itens [B]!", true, 3.6);
+      } else if (useAlly) {
         const allyClass = classId === "paladin" ? "archer" : classId === "archer" ? "paladin" : (CLASS_MAP[classId].rangeType === "ranged" ? "paladin" : "pyromancer");
         this.ally = this.createHero(allyClass, true, isOpen ? 625 : 610, isOpen ? 420 : 615);
         this.ally.gold = 0;
@@ -305,28 +339,30 @@ window.ENFOS = window.ENFOS || {};
       this.startNewGame(first.classId, difficulty, false, mode);
       this.isMultiplayer = true;
       const isOpen = this.isOpenArena();
+      const isPvp = this.gameMode === "pvp";
       const isBossRush = this.gameMode === "boss_rush";
-      const startGold = isBossRush ? 520 : isOpen ? 240 : 185;
+      const startGold = isPvp ? 1200 : isBossRush ? 520 : isOpen ? 240 : 185;
       this.heroes = [];
       players.forEach((p, idx) => {
-        const ang = (idx / Math.max(1, players.length)) * Math.PI * 2;
-        const spread = players.length > 1 ? 58 : 0;
-        const sx = 700 + Math.cos(ang) * spread;
-        const sy = (isOpen ? 420 : 625) + Math.sin(ang) * (spread * 0.55);
+        const team = isPvp ? (idx % 2) : 0;
+        const slotInTeam = Math.floor(idx / 2);
+        const sx = isPvp ? (team === 0 ? 410 : 990) : (700 + Math.cos((idx / Math.max(1, players.length)) * Math.PI * 2) * (players.length > 1 ? 58 : 0));
+        const sy = isPvp ? (340 + (slotInTeam % 4) * 58) : ((isOpen ? 420 : 625) + Math.sin((idx / Math.max(1, players.length)) * Math.PI * 2) * (players.length > 1 ? 32 : 0));
         const h = this.createHero(p.classId, false, sx, sy);
         h.playerId = p.id;
         h.name = p.name || CLASS_MAP[p.classId].name;
         h.slotIndex = idx;
+        h.team = team;
         if (p.talentAlloc && aggregateTalentBonuses) {
           h.talentBonus = aggregateTalentBonuses(p.talentAlloc);
         } else {
           h.talentBonus = {};
         }
         h.gold = startGold + Math.round(h.talentBonus.startGold || 0);
-        if (isBossRush) {
-          h.level = 3;
-          h.skillPoints = 2;
-          h.xpNext = xpForLevel(3);
+        if (isPvp || isBossRush) {
+          h.level = isPvp ? 6 : 3;
+          h.skillPoints = isPvp ? 5 : 2;
+          h.xpNext = xpForLevel(h.level);
         }
         this.recalcStats(h);
         h.hp = h.stats.maxHp;
@@ -336,8 +372,8 @@ window.ENFOS = window.ENFOS || {};
       this.hero = this.heroes[0];
       this.ally = null;
       this.showBanner(
-        `${players.length} JOGADORES — ${isBossRush ? "BOSS RUSH" : isOpen ? "SURVIVAL" : "ENFO'S"}`,
-        `Hordas escalonadas para ${players.length} heróis!`,
+        isPvp ? `⚔ DUELO PVP (${players.length}P)` : `${players.length} JOGADORES — ${isBossRush ? "BOSS RUSH" : isOpen ? "SURVIVAL" : "ENFO'S"}`,
+        isPvp ? "Time Azul vs Time Vermelho · Primeiro a 3 rounds!" : `Hordas escalonadas para ${players.length} heróis!`,
         isOpen,
         3.6
       );
@@ -396,6 +432,11 @@ window.ENFOS = window.ENFOS || {};
         lives: this.lives,
         maxLives: this.maxLives,
         kills: this.kills,
+        pvpScore: this.pvpScore || [0, 0],
+        pvpTargetWins: this.pvpTargetWins || 3,
+        pvpPhase: this.pvpPhase || "prep",
+        pvpTimer: Math.round((this.pvpTimer || 0) * 10) / 10,
+        pvpWinner: typeof this.pvpWinner === "number" ? this.pvpWinner : -1,
         banner: this.banner ? { title: this.banner.title, sub: this.banner.sub, boss: !!this.banner.boss } : null,
         currentWave: this.currentWave ? { name: this.currentWave.name, boss: !!this.currentWave.boss, groups: this.currentWave.groups } : null,
         heroes: this.heroes.map((h) => ({
@@ -404,6 +445,9 @@ window.ENFOS = window.ENFOS || {};
           name: h.name,
           classId: h.classId,
           isAlly: !!h.isAlly,
+          team: h.team || 0,
+          pvpKills: h.pvpKills || 0,
+          pvpDeaths: h.pvpDeaths || 0,
           slotIndex: h.slotIndex || 0,
           x: Math.round(h.x),
           y: Math.round(h.y),
@@ -433,7 +477,7 @@ window.ENFOS = window.ENFOS || {};
           stats: h.stats,
         })),
         enemies: this.enemies.map((e) => ({
-          id: e.id, name: e.name, kind: e.kind, boss: e.boss,
+          id: e.id, defId: e.def ? e.def.id : (e.defId || ""), name: e.name, kind: e.kind, boss: e.boss,
           x: Math.round(e.x), y: Math.round(e.y), r: e.r,
           hp: Math.round(e.hp), maxHp: e.maxHp,
           color: e.color, accent: e.accent,
@@ -537,6 +581,21 @@ window.ENFOS = window.ENFOS || {};
 
         // Active buffs
         buffs: {}, // key -> { dur, data }
+        team: 0,
+        dots: [],
+        stunTimer: 0,
+        rootTimer: 0,
+        slowTimer: 0,
+        slowPct: 0,
+        armorShred: 0,
+        armorShredTimer: 0,
+        healCutTimer: 0,
+        magicVuln: 0,
+        magicVulnTimer: 0,
+        allVuln: 0,
+        allVulnTimer: 0,
+        pvpKills: 0,
+        pvpDeaths: 0,
         guaranteedCrits: 0,
         dash: null,
         bladeDance: null,
@@ -1641,9 +1700,13 @@ window.ENFOS = window.ENFOS || {};
         this.spawnRune();
       }
 
-      // Wave spawner & Enfo's v3.8 Anti-Clog check
-      this.updateWaves(dt);
-      this.updateAntiClog(dt);
+      // Wave spawner & Enfo's v3.8 Anti-Clog check (or PvP Duel round manager!)
+      if (this.isPvp()) {
+        this.updatePvp(dt);
+      } else {
+        this.updateWaves(dt);
+        this.updateAntiClog(dt);
+      }
 
       // Update all heroes (supports 1..8 players + optional AI ally!)
       for (const hh of this.getAllHeroes()) this.updateHero(hh, dt);
@@ -1812,6 +1875,25 @@ window.ENFOS = window.ENFOS || {};
       h.castAnim = Math.max(0, h.castAnim - dt * 4);
       h.hitFlash = Math.max(0, h.hitFlash - dt * 5);
       h.invulnTimer = Math.max(0, h.invulnTimer - dt);
+      if (h.armorShredTimer > 0) { h.armorShredTimer -= dt; if (h.armorShredTimer <= 0) h.armorShred = 0; }
+      if (h.magicVulnTimer > 0) { h.magicVulnTimer -= dt; if (h.magicVulnTimer <= 0) h.magicVuln = 0; }
+      if (h.allVulnTimer > 0) { h.allVulnTimer -= dt; if (h.allVulnTimer <= 0) h.allVuln = 0; }
+      if (h.slowTimer > 0) { h.slowTimer -= dt; if (h.slowTimer <= 0) h.slowPct = 0; }
+      if (h.dots && h.dots.length) {
+        for (let di = h.dots.length - 1; di >= 0; di--) {
+          const dot = h.dots[di];
+          dot.timer -= dt;
+          dot.acc = (dot.acc || 0) + dt;
+          if (dot.acc >= 0.4) {
+            dot.acc -= 0.4;
+            this.damageEnemy(h, dot.dps * 0.4, dot.type === "poison" ? "pure" : "magic", dot.owner, false, true);
+          }
+          if (dot.timer <= 0) h.dots.splice(di, 1);
+        }
+        if (!h.alive) return;
+      }
+      if (h.stunTimer > 0) { h.stunTimer -= dt; return; }
+      if (h.rootTimer > 0) { h.rootTimer -= dt; h.moveTarget = null; }
 
       if (h.shieldTimer > 0) {
         h.shieldTimer -= dt;
@@ -2011,7 +2093,7 @@ window.ENFOS = window.ENFOS || {};
         h.invulnTimer = 0.2;
         if (bd.tick <= 0 && bd.left > 0) {
           bd.tick = 0.14;
-          const candidates = this.enemies.filter((e) => U.dist(bd.cx, bd.cy, e.x, e.y) <= bd.radius + e.r);
+          const candidates = this.targetsFor(h).filter((e) => U.dist(bd.cx, bd.cy, e.x, e.y) <= bd.radius + e.r);
           if (candidates.length === 0) {
             h.bladeDance = null;
           } else {
@@ -2111,22 +2193,59 @@ window.ENFOS = window.ENFOS || {};
     }
 
     updateAllyAI(h, dt) {
-      // Auto buy simple upgrades with phantom economy scaled by round
+      // Auto buy simple upgrades & spend skill points (faster for PvP Bot!)
       h.aiBuyTimer -= dt;
-      if (h.aiBuyTimer <= 0) {
-        h.aiBuyTimer = 14;
-        if (h.level >= 2 && h.skillPoints > 0) {
+      if (h.aiBuyTimer <= 0 || (h.isPvpBot && h.skillPoints > 0)) {
+        h.aiBuyTimer = h.isPvpBot ? 1.8 : 14;
+        while (h.skillPoints > 0) {
           const rReq = 6 + h.skillLevels[3] * 3;
-          const pick = h.level >= rReq && h.skillLevels[3] < 10 ? 3 : (h.skillLevels[0] < 10 ? 0 : h.skillLevels[1] < 10 ? 1 : 2);
-          if (h.skillLevels[pick] < 10) {
-            h.skillLevels[pick] += 1;
-            h.skillPoints -= 1;
-            this.recalcStats(h);
+          const pick = h.level >= rReq && h.skillLevels[3] < 10 ? 3
+            : [0, 1, 2].sort((a, b) => h.skillLevels[a] - h.skillLevels[b]).find((idx) => h.skillLevels[idx] < 10);
+          if (pick === undefined || h.skillLevels[pick] >= 10) break;
+          h.skillLevels[pick] += 1;
+          h.skillPoints -= 1;
+          this.recalcStats(h);
+          if (!h.isPvpBot) break;
+        }
+        if (h.isPvpBot && h.gold >= 300) {
+          const prev = this.hero;
+          this.hero = h;
+          try {
+            const pref = h.cls.primaryAttr === "INT"
+              ? ["boots", "arcane_ring", "void_staff", "mystic_crown", "sage_robe", "mana_stone"]
+              : h.cls.primaryAttr === "STR"
+                ? ["boots", "vanguard", "broadsword", "vital_orb", "bracer", "chainmail"]
+                : ["boots", "blade_alacrity", "crit_blade", "mask_death", "gloves_haste", "wraith_band"];
+            for (const id of pref) {
+              if (!ITEM_MAP[id]) continue;
+              const empty = h.inventory.some((sl) => !sl);
+              if (!empty) break;
+              const r = this.buyItem(id);
+              if (r && r.ok) break;
+            }
+          } finally {
+            this.hero = prev;
           }
         }
       }
 
-      const target = this.findMostAdvancedEnemy();
+      if (this.isPvp() && h.isPvpBot && this.pvpPhase !== "fight") {
+        const goalX = 980, goalY = 420;
+        const d0 = U.dist(h.x, h.y, goalX, goalY);
+        if (d0 > 20) {
+          const ang = U.angle(h.x, h.y, goalX, goalY);
+          h.x += Math.cos(ang) * h.stats.speed * 0.9 * dt;
+          h.y += Math.sin(ang) * h.stats.speed * 0.9 * dt;
+          h.facing = ang;
+          h.walkAnim += dt * 9;
+        } else {
+          h.facing = Math.PI;
+        }
+        this.resolveArenaCollisions(h);
+        return;
+      }
+
+      const target = this.isPvp() ? this.targetsFor(h).sort((a, b) => U.dist(h.x, h.y, a.x, a.y) - U.dist(h.x, h.y, b.x, b.y))[0] : this.findMostAdvancedEnemy();
       if (!target) {
         // Retreat to stand near center plaza or hero
         const goalX = this.hero.alive ? this.hero.x - 75 : 700;
@@ -2167,7 +2286,7 @@ window.ENFOS = window.ENFOS || {};
           const ab = h.cls.abilities[idx];
           const lvl = h.skillLevels[idx];
           if (lvl > 0 && h.skillCds[idx] <= 0 && h.mp >= ab.mana[lvl - 1]) {
-            if (idx === 3 && this.enemies.length < 5 && !target.boss) continue;
+            if (idx === 3 && !this.isPvp() && this.enemies.length < 5 && !target.boss) continue;
             this.castAbility(h, idx, target.x, target.y);
             break;
           }
@@ -2184,8 +2303,8 @@ window.ENFOS = window.ENFOS || {};
         h.x += Math.cos(ang) * h.stats.speed * 0.65 * dt;
         h.y += Math.sin(ang) * h.stats.speed * 0.65 * dt;
       }
-      // Keep Ally AI separated from the player hero so models never stack!
-      if (this.hero && this.hero.alive) {
+      // Keep Ally AI separated from the player hero so models never stack (not PvP Bot!)
+      if (!h.isPvpBot && this.hero && this.hero.alive) {
         const distP = U.dist(h.x, h.y, this.hero.x, this.hero.y);
         if (distP < 105 && distP > 0.1) {
           const ang = U.angle(this.hero.x, this.hero.y, h.x, h.y);
@@ -2416,6 +2535,10 @@ window.ENFOS = window.ENFOS || {};
         this.healTeam(h, 45 + h.stats.int * 0.9, false);
       }
 
+      // Run all 80 abilities cleanly against enemy heroes in PvP or creeps in PvE!
+      const _origEnemies = this.enemies;
+      if (this.isPvp()) this.enemies = this.targetsFor(h);
+      try {
       const key = `${h.classId}_${ab.slot}`;
       switch (key) {
         // ---- PALADIN ----
@@ -3209,6 +3332,9 @@ window.ENFOS = window.ENFOS || {};
           });
           break;
       }
+      } finally {
+        if (this.isPvp()) this.enemies = _origEnemies;
+      }
     }
 
     castChainLightning(owner, startEnemy, bounces, dmg, color) {
@@ -3230,7 +3356,7 @@ window.ENFOS = window.ENFOS || {};
         // Find next nearest unhit
         let best = null;
         let bestD = 250;
-        for (const e of this.enemies) {
+        for (const e of this.targetsFor(owner)) {
           if (hit.has(e.id) || e.hp <= 0) continue;
           const d = U.dist(prevX, prevY, e.x, e.y);
           if (d < bestD) { bestD = d; best = e; }
@@ -3525,6 +3651,22 @@ window.ENFOS = window.ENFOS || {};
     // ==================== DAMAGE & REWARDS ====================
     damageEnemy(e, rawDmg, type, owner, canCrit = false, quiet = false) {
       if (!e || e.hp <= 0) return 0;
+      if (e.cls) {
+        if (!this.isPvp() || this.pvpPhase !== "fight") return 0;
+        if (owner && owner.cls && e.team === owner.team) return 0;
+        let pvpDmg = rawDmg * 0.36;
+        if (type === "magic" && owner && owner.stats) pvpDmg *= (1 + owner.stats.spellAmp * 0.65);
+        if (canCrit && owner && owner.stats && (owner.guaranteedCrits > 0 || Math.random() < owner.stats.critChance)) {
+          if (owner.guaranteedCrits > 0) { owner.guaranteedCrits -= 1; if (owner.guaranteedCrits <= 0) delete owner.buffs.coup; }
+          pvpDmg *= owner.stats.critMult;
+        }
+        const dealt = Math.max(1, Math.round(pvpDmg));
+        this.damageDefender(e, dealt, type, owner);
+        if ((type === "magic" || type === "pure") && owner && owner.stats && owner.stats.spellLifesteal > 0 && !quiet) {
+          this.healHero(owner, dealt * owner.stats.spellLifesteal * 0.5, false);
+        }
+        return dealt;
+      }
       let dmg = rawDmg;
       let isCrit = false;
 
@@ -3737,6 +3879,17 @@ window.ENFOS = window.ENFOS || {};
         this.spawnBurst(h.x, h.y, "#ff596c", 28, 160);
         this.addText(h.x, h.y - 30, "MORREU!", "#ff596c", 20);
         this.audio.play("life_lost");
+        // PvP Duel round defeat check
+        if (this.isPvp()) {
+          h.pvpDeaths = (h.pvpDeaths || 0) + 1;
+          if (attacker && attacker.cls && attacker !== h) {
+            attacker.pvpKills = (attacker.pvpKills || 0) + 1;
+            attacker.gold = (attacker.gold || 0) + 350;
+            this.addText(attacker.x, attacker.y - 44, "ABATE! +350g", "#ffd859", 14);
+          }
+          this.checkPvpRoundEnd();
+          return;
+        }
         // Permadeath in Survival & Boss Rush: in multiplayer, ends ONLY when ALL human players fall!
         if (this.isOpenArena() && !h.isAlly) {
           const anyAlive = this.getHumanHeroes().some((hh) => hh.alive);
@@ -3767,11 +3920,12 @@ window.ENFOS = window.ENFOS || {};
     // Team-wide Support Helpers (Cleric, Bard, Templar, Shaman, multiplayer co-op + AI ally + summons)
     healTeam(owner, amt, showText = true, range = Infinity) {
       for (const hh of this.getAllHeroes()) {
-        if (!hh.alive) continue;
+        if (!hh.alive || !this.sameTeam(owner, hh)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, hh.x, hh.y) > range) continue;
         this.healHero(hh, amt, showText);
       }
       for (const s of this.summons) {
+        if (!this.sameTeam(owner, s.owner)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, s.x, s.y) > range) continue;
         s.hp = Math.min(s.maxHp, s.hp + amt * 0.75);
       }
@@ -3779,7 +3933,7 @@ window.ENFOS = window.ENFOS || {};
 
     shieldTeam(owner, shieldAmt, dur = 6, range = Infinity) {
       for (const hh of this.getAllHeroes()) {
-        if (!hh.alive) continue;
+        if (!hh.alive || !this.sameTeam(owner, hh)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, hh.x, hh.y) > range) continue;
         hh.shield = Math.max(hh.shield, Math.round(shieldAmt));
         hh.shieldTimer = Math.max(hh.shieldTimer || 0, dur);
@@ -3789,7 +3943,7 @@ window.ENFOS = window.ENFOS || {};
 
     buffTeam(owner, key, buffObj, range = Infinity) {
       for (const hh of this.getAllHeroes()) {
-        if (!hh.alive) continue;
+        if (!hh.alive || !this.sameTeam(owner, hh)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, hh.x, hh.y) > range) continue;
         hh.buffs[key] = Object.assign({}, buffObj);
         this.recalcStats(hh);
@@ -3798,7 +3952,7 @@ window.ENFOS = window.ENFOS || {};
 
     restoreTeamManaCd(owner, mpAmt = 0, cdCut = 0, cleanse = false, range = Infinity) {
       for (const hh of this.getAllHeroes()) {
-        if (!hh.alive) continue;
+        if (!hh.alive || !this.sameTeam(owner, hh)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, hh.x, hh.y) > range) continue;
         if (cleanse) delete hh.buffs.slow;
         if (mpAmt > 0) hh.mp = Math.min(hh.stats.maxMp, hh.mp + mpAmt);
@@ -3837,13 +3991,13 @@ window.ENFOS = window.ENFOS || {};
       for (let i = this.mines.length - 1; i >= 0; i--) {
         const m = this.mines[i];
         if (m.arm > 0) { m.arm -= dt; continue; }
-        const hit = this.enemies.some((e) => U.dist(m.x, m.y, e.x, e.y) <= m.triggerR + e.r);
+        const hit = this.targetsFor(m.owner).some((e) => U.dist(m.x, m.y, e.x, e.y) <= m.triggerR + e.r);
         if (hit) {
           this.audio.play("fire");
           this.shake = Math.max(this.shake, 7);
           this.spawnRing(m.x, m.y, m.r, "#ff8c2e", 0.45);
           this.spawnBurst(m.x, m.y, "#ffd066", 22, 160);
-          for (const e of this.enemies) {
+          for (const e of this.targetsFor(m.owner)) {
             if (U.dist(m.x, m.y, e.x, e.y) <= m.r + e.r) {
               this.damageEnemy(e, m.dmg, "magic", m.owner);
               e.stunTimer = Math.max(e.stunTimer, m.stun);
@@ -3878,9 +4032,10 @@ window.ENFOS = window.ENFOS || {};
           continue;
         }
 
-        // Player/Ally projectile hits enemies
+        // Player/Ally projectile hits enemies (or enemy-team heroes in PvP!)
+        const pTargets = this.targetsFor(p.owner);
         let consumed = false;
-        for (const e of this.enemies) {
+        for (const e of pTargets) {
           if (e.hp <= 0) continue;
           if (p.pierce && p.hitIds.has(e.id)) continue;
           if (U.dist(p.x, p.y, e.x, e.y) <= p.r + e.r + 4) {
@@ -3888,7 +4043,7 @@ window.ENFOS = window.ENFOS || {};
               this.spawnRing(p.x, p.y, p.explodeR, p.color, 0.35);
               this.spawnBurst(p.x, p.y, p.color, 16, 120);
               this.audio.play("fire");
-              for (const e2 of this.enemies) {
+              for (const e2 of pTargets) {
                 if (U.dist(p.x, p.y, e2.x, e2.y) <= p.explodeR + e2.r) {
                   this.damageEnemy(e2, p.dmg, p.dmgType, p.owner);
                   if (p.dot) e2.dots.push({ ...p.dot, owner: p.owner });
@@ -3908,7 +4063,7 @@ window.ENFOS = window.ENFOS || {};
             if (p.healOnHit) this.healHero(p.owner, p.healOnHit, false);
             if (p.explodeOnKill && e.hp <= 0) {
               this.spawnRing(e.x, e.y, 115, "#52ffa8", 0.35);
-              for (const e2 of this.enemies) {
+              for (const e2 of pTargets) {
                 if (U.dist(e.x, e.y, e2.x, e2.y) <= 115 + e2.r) {
                   this.damageEnemy(e2, p.dmg * 0.65, "magic", p.owner, false, true);
                 }
@@ -3965,6 +4120,7 @@ window.ENFOS = window.ENFOS || {};
             }
           }
         } else if (z.kind === "flame_pillar") {
+          const zTarg = this.targetsFor(z.owner);
           if (z.delay > 0) {
             z.delay -= dt;
             if (z.delay <= 0) {
@@ -3972,7 +4128,7 @@ window.ENFOS = window.ENFOS || {};
               this.shake = Math.max(this.shake, 6);
               this.spawnRing(z.x, z.y, z.r, "#ff8c2e", 0.45);
               this.spawnBurst(z.x, z.y, "#ffae3d", 26, 175);
-              for (const e of this.enemies) {
+              for (const e of zTarg) {
                 if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) this.damageEnemy(e, z.burst, "magic", z.owner);
               }
             }
@@ -3980,7 +4136,7 @@ window.ENFOS = window.ENFOS || {};
             z.tick -= dt;
             if (z.tick <= 0) {
               z.tick = z.tickRate;
-              for (const e of this.enemies) {
+              for (const e of zTarg) {
                 if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) this.damageEnemy(e, z.dps * z.tickRate, "magic", z.owner, false, true);
               }
             }
@@ -3998,7 +4154,7 @@ window.ENFOS = window.ENFOS || {};
             this.beams.push({ x1: mx - 90, y1: my - 260, x2: mx, y2: my, color: "#ff7722", w: 11, t: 0.36, maxT: 0.36, skyBolt: true, meteorTrail: true, seed: Math.random() * 999 });
             this.decals.push({ x: mx, y: my, r: 58, kind: "crack", t: 6 });
             this.audio.play("fire");
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(mx, my, e.x, e.y) <= 155 + e.r) {
                 this.damageEnemy(e, z.dmg, "magic", z.owner);
                 e.stunTimer = Math.max(e.stunTimer, 0.55);
@@ -4015,7 +4171,7 @@ window.ENFOS = window.ENFOS || {};
             this.beams.push({ x1: sx - 55, y1: sy - 220, x2: sx, y2: sy, color: "#a8ecff", w: 6, t: 0.26, maxT: 0.26, skyBolt: true, bolt: false, seed: Math.random() * 999 });
             this.spawnRing(sx, sy, 68, "#9cd0ff", 0.3);
             this.spawnBurst(sx, sy, "#dff6ff", 6, 95);
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 this.damageEnemy(e, z.dmg, "fine", z.owner, true, true);
               }
@@ -4025,7 +4181,7 @@ window.ENFOS = window.ENFOS || {};
           z.tick -= dt;
           if (z.tick <= 0) {
             z.tick = z.tickRate;
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 this.damageEnemy(e, z.dps * z.tickRate, "magic", z.owner, false, true);
                 this.applySlow(e, 0.6, 1.2);
@@ -4035,7 +4191,8 @@ window.ENFOS = window.ENFOS || {};
           }
         } else if (z.kind === "vortex") {
           z.tick -= dt;
-          for (const e of this.enemies) {
+          const vTarg = this.targetsFor(z.owner);
+          for (const e of vTarg) {
             const d = U.dist(z.x, z.y, e.x, e.y);
             if (d <= z.r + e.r && d > 18) {
               const ang = U.angle(e.x, e.y, z.x, z.y);
@@ -4045,7 +4202,7 @@ window.ENFOS = window.ENFOS || {};
           }
           if (z.tick <= 0) {
             z.tick = z.tickRate;
-            for (const e of this.enemies) {
+            for (const e of vTarg) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 this.damageEnemy(e, z.dps * z.tickRate, "magic", z.owner, false, true);
               }
@@ -4058,7 +4215,7 @@ window.ENFOS = window.ENFOS || {};
             z.left -= 1;
             this.audio.play("lightning");
             this.shake = Math.max(this.shake, 8);
-            const list = [...this.enemies].sort((a, b) => (b.boss ? 1 : 0) - (a.boss ? 1 : 0));
+            const list = [...this.targetsFor(z.owner)].sort((a, b) => (b.boss ? 1 : 0) - (a.boss ? 1 : 0));
             for (let k = 0; k < list.length; k++) {
               const e = list[k];
               this.beams.push({ x1: e.x + U.rand(-28, 28), y1: e.y - 360, x2: e.x, y2: e.y, color: "#6ad6ff", w: e.boss ? 12 : 8.5, t: 0.34, maxT: 0.34, skyBolt: true, bolt: true, seed: Math.random() * 999 });
@@ -4074,7 +4231,7 @@ window.ENFOS = window.ENFOS || {};
           z.tick -= dt;
           if (z.tick <= 0) {
             z.tick = z.tickRate;
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 this.damageEnemy(e, z.dps * z.tickRate, "pure", z.owner, false, true);
                 e.armorShred = Math.max(e.armorShred, z.shred);
@@ -4088,7 +4245,7 @@ window.ENFOS = window.ENFOS || {};
           z.tick -= dt;
           if (z.tick <= 0) {
             z.tick = z.tickRate;
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 e.rootTimer = Math.max(e.rootTimer, 0.6);
                 if (z.shred) { e.armorShred = Math.max(e.armorShred, z.shred); e.armorShredTimer = 2.5; }
@@ -4105,7 +4262,7 @@ window.ENFOS = window.ENFOS || {};
               else this.healHero(z.owner, z.heal * z.tickRate, false);
             }
             if (z.teamShield > 0) this.shieldTeam(z.owner, z.teamShield, 1.8);
-            for (const e of this.enemies) {
+            for (const e of this.targetsFor(z.owner)) {
               if (U.dist(z.x, z.y, e.x, e.y) <= z.r + e.r) {
                 if (!z.teamHeal) e.rootTimer = Math.max(e.rootTimer, 0.55);
                 this.damageEnemy(e, z.dps * z.tickRate, z.dmgType || "pure", z.owner, false, true);
@@ -4368,10 +4525,77 @@ window.ENFOS = window.ENFOS || {};
       }
     }
 
+    // ==================== PVP DUEL ROUND ENGINE (Best of 5, 1v1..4v4 + Solo Bot!) ====================
+    updatePvp(dt) {
+      if (this.pvpPhase === "prep") {
+        this.pvpTimer -= dt;
+        if (this.pvpTimer <= 0) {
+          this.pvpPhase = "fight";
+          this.audio.play("wave");
+          this.showBanner(`⚔ ROUND ${this.round} — LUTEM!`, `Azul ${this.pvpScore[0]} × ${this.pvpScore[1]} Vermelho`, true, 2.2);
+        }
+      } else if (this.pvpPhase === "round_end") {
+        this.pvpTimer -= dt;
+        if (this.pvpTimer <= 0) {
+          const wTeam = this.pvpWinner;
+          if (this.pvpScore[wTeam] >= this.pvpTargetWins) {
+            this.awardTalentPoints(wTeam === 0);
+            this.state = wTeam === 0 ? "victory" : "defeat";
+            this.audio.play("victory");
+            return;
+          }
+          // Next round reset + gold/level ramp!
+          this.round += 1;
+          this.pvpPhase = "prep";
+          this.pvpTimer = 4;
+          this.projectiles = []; this.zones = []; this.mines = []; this.summons = [];
+          let t0 = 0, t1 = 0;
+          const t0n = this.heroes.filter((hh) => hh.team === 0).length;
+          const t1n = this.heroes.filter((hh) => hh.team === 1).length;
+          for (const h of this.heroes) {
+            const idxIn = h.team === 0 ? t0++ : t1++;
+            const tCount = h.team === 0 ? t0n : t1n;
+            h.x = h.team === 0 ? 410 : 990;
+            h.y = 420 + (idxIn - (tCount - 1) / 2) * 58;
+            h.alive = true; h.stunTimer = 0; h.rootTimer = 0; h.slowTimer = 0; h.dots = [];
+            h.shield = 0; h.moveTarget = null; h.attackTarget = null; h.dash = null; h.bladeDance = null;
+            for (let s = 0; s < 4; s++) h.skillCds[s] = 0;
+            h.gold = (h.gold || 0) + 650;
+            h.level = Math.min(MAX_LEVEL, h.level + 2);
+            h.skillPoints += 2;
+            h.xpNext = xpForLevel(h.level);
+            this.recalcStats(h);
+            h.hp = h.stats.maxHp; h.mp = h.stats.maxMp;
+          }
+          this.showBanner(`⚔ ROUND ${this.round} — PREPARE-SE`, `+650g & +2 Níveis · Azul ${this.pvpScore[0]} × ${this.pvpScore[1]} Vermelho`, false, 3.0);
+        }
+      }
+    }
+
+    checkPvpRoundEnd() {
+      if (!this.isPvp() || this.pvpPhase !== "fight") return;
+      const alive0 = this.heroes.some((h) => h.team === 0 && h.alive);
+      const alive1 = this.heroes.some((h) => h.team === 1 && h.alive);
+      if (alive0 && alive1) return;
+      const winTeam = alive0 ? 0 : 1;
+      this.pvpWinner = winTeam;
+      this.pvpScore[winTeam] += 1;
+      this.pvpPhase = "round_end";
+      this.pvpTimer = 3.8;
+      this.shake = Math.max(this.shake, 10);
+      this.audio.play("levelup");
+      this.showBanner(
+        `🏆 TIME ${winTeam === 0 ? "AZUL" : "VERMELHO"} VENCEU O ROUND ${this.round}!`,
+        `Placar: Azul ${this.pvpScore[0]} × ${this.pvpScore[1]} Vermelho (Primeiro a ${this.pvpTargetWins})`,
+        true,
+        3.4
+      );
+    }
+
     findEnemyAt(wx, wy, pad = 16) {
       let best = null;
       let bestD = Infinity;
-      for (const e of this.enemies) {
+      for (const e of this.targetsFor(this.hero)) {
         const d = U.dist(wx, wy, e.x, e.y);
         if (d <= e.r + pad && d < bestD) { bestD = d; best = e; }
       }
@@ -4381,7 +4605,7 @@ window.ENFOS = window.ENFOS || {};
     findNearestEnemy(x, y, maxR) {
       let best = null;
       let bestD = maxR;
-      for (const e of this.enemies) {
+      for (const e of this.targetsFor(this.hero)) {
         if (e.hp <= 0) continue;
         const d = U.dist(x, y, e.x, e.y);
         if (d <= bestD + e.r) { bestD = d; best = e; }
@@ -4390,6 +4614,10 @@ window.ENFOS = window.ENFOS || {};
     }
 
     findMostAdvancedEnemy() {
+      if (this.isPvp()) {
+        const ref = this.heroes.find((h) => h.isPvpBot) || this.hero;
+        return this.findNearestEnemy(ref.x, ref.y, 9999);
+      }
       let best = null;
       let bestY = -1;
       for (const e of this.enemies) {

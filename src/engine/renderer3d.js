@@ -1024,7 +1024,7 @@ window.ENFOS = window.ENFOS || {};
     }
 
     setGameMode(mode) {
-      this.gameMode = mode === "survival" ? "survival" : mode === "boss_rush" ? "boss_rush" : "enfos";
+      this.gameMode = mode === "pvp" ? "pvp" : mode === "survival" ? "survival" : mode === "boss_rush" ? "boss_rush" : "enfos";
       const isOpen = this.gameMode !== "enfos";
       this.enfoEnv.visible = !isOpen;
       this.enfoLights.visible = !isOpen;
@@ -1305,7 +1305,7 @@ window.ENFOS = window.ENFOS || {};
     // ==================== MAIN RENDER FRAME ====================
     render(game) {
       const t = game.time;
-      const isSurv = game.gameMode === "survival" || game.gameMode === "boss_rush";
+      const isSurv = game.gameMode === "survival" || game.gameMode === "boss_rush" || game.gameMode === "pvp";
       if (this.gameMode !== game.gameMode) this.setGameMode(game.gameMode);
 
       // Smooth Dota 2 camera gently tracking player (wider tracking on larger Survival arena!)
@@ -1525,7 +1525,12 @@ window.ENFOS = window.ENFOS || {};
         }
       }
       for (const [mid, mesh] of this.mineMeshes) {
-        if (!aliveM.has(mid)) { this.scene.remove(mesh); this.mineMeshes.delete(mid); }
+        if (!aliveM.has(mid)) {
+          this.scene.remove(mesh);
+          if (mesh.geometry) mesh.geometry.dispose();
+          if (mesh.material) mesh.material.dispose();
+          this.mineMeshes.delete(mid);
+        }
       }
 
       const aliveR = new Set();
@@ -1543,7 +1548,11 @@ window.ENFOS = window.ENFOS || {};
         mesh.rotation.y = t * 2.4;
       }
       for (const [rid, mesh] of this.runeMeshes) {
-        if (!aliveR.has(rid)) { this.scene.remove(mesh); this.runeMeshes.delete(rid); }
+        if (!aliveR.has(rid)) {
+          this.scene.remove(mesh);
+          if (mesh.material) mesh.material.dispose();
+          this.runeMeshes.delete(rid);
+        }
       }
 
       // Targeting preview ring (rotating crisp arcane sigil!)
@@ -1690,8 +1699,8 @@ window.ENFOS = window.ENFOS || {};
         }
       }
 
-      // Elongated directional additive spark/shard streaks (oriented along velocity!)
-      const pCount = Math.min(game.particles.length, 160);
+      // Elongated directional additive spark/shard streaks (capped for smooth 60 FPS online!)
+      const pCount = Math.min(game.particles.length, 85);
       for (let i = 0; i < pCount; i++) {
         const pt = game.particles[i];
         const a = Math.max(0, pt.t / pt.maxT);
@@ -2702,7 +2711,7 @@ window.ENFOS = window.ENFOS || {};
       ctx.font = "900 10px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
-      if (game.gameMode === "survival" || game.gameMode === "boss_rush") {
+      if (game.gameMode === "survival" || game.gameMode === "boss_rush" || game.gameMode === "pvp") {
         for (const rs of U.SURVIVAL_WORLD.RUNE_SPOTS) {
           const rp = this.projectToScreen(rs.x, rs.y, 4.4);
           ctx.strokeText("RUNA", rp.x, rp.y);
@@ -2729,7 +2738,9 @@ window.ENFOS = window.ENFOS || {};
         const isMe = h === game.hero;
         ctx.fillStyle = "#0b0f0c";
         ctx.fillRect(p.x - bw / 2 - 1, by - 1, bw + 2, 12);
-        ctx.fillStyle = isMe ? "#44db5e" : "#46a6ff";
+        ctx.fillStyle = game.gameMode === "pvp"
+          ? (h.team === 0 ? "#4da6ff" : "#ff5468")
+          : (isMe ? "#44db5e" : "#46a6ff");
         ctx.fillRect(p.x - bw / 2, by, bw * Math.max(0, h.hp / h.stats.maxHp), 6);
         ctx.fillStyle = "rgba(255,255,255,0.22)";
         ctx.fillRect(p.x - bw / 2, by, bw * Math.max(0, h.hp / h.stats.maxHp), 2);
@@ -2779,7 +2790,7 @@ window.ENFOS = window.ENFOS || {};
       const m = this.mctx;
       if (!m) return;
       const mw = this.mini.width, mh = this.mini.height;
-      const isSurv = game.gameMode === "survival" || game.gameMode === "boss_rush";
+      const isSurv = game.gameMode === "survival" || game.gameMode === "boss_rush" || game.gameMode === "pvp";
       const world = isSurv ? U.SURVIVAL_WORLD : W;
       const ox = world.MIN_X || 0;
       const oy = world.MIN_Y || 0;
@@ -2824,7 +2835,8 @@ window.ENFOS = window.ENFOS || {};
       const mmHeroes = game.getAllHeroes ? game.getAllHeroes() : [game.hero, game.ally].filter(Boolean);
       for (const hh of mmHeroes) {
         if (!hh || !hh.alive || hh === game.hero) continue;
-        m.fillStyle = "#52b8ff"; m.beginPath(); m.arc(mx(hh.x), my(hh.y), 3.4, 0, Math.PI * 2); m.fill();
+        m.fillStyle = game.gameMode === "pvp" ? (hh.team === 0 ? "#4da6ff" : "#ff5468") : "#52b8ff";
+        m.beginPath(); m.arc(mx(hh.x), my(hh.y), 3.4, 0, Math.PI * 2); m.fill();
       }
       if (game.hero && game.hero.alive) {
         m.fillStyle = "#fff59e"; m.strokeStyle = "#000"; m.lineWidth = 1.2;

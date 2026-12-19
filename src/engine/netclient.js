@@ -185,6 +185,11 @@ window.ENFOS = window.ENFOS || {};
       g.lives = s.lives;
       g.maxLives = s.maxLives;
       g.kills = s.kills;
+      g.pvpScore = s.pvpScore || [0, 0];
+      g.pvpTargetWins = s.pvpTargetWins || 3;
+      g.pvpPhase = s.pvpPhase || "prep";
+      g.pvpTimer = s.pvpTimer || 0;
+      g.pvpWinner = typeof s.pvpWinner === "number" ? s.pvpWinner : -1;
       g.banner = s.banner;
       g.currentWave = s.currentWave;
 

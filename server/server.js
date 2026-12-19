@@ -312,7 +312,7 @@ function handleMsg(client, msg) {
     const room = {
       code,
       hostId: client.id,
-      mode: ["enfos", "survival", "boss_rush"].includes(msg.mode) ? msg.mode : "enfos",
+      mode: ["enfos", "survival", "boss_rush", "pvp"].includes(msg.mode) ? msg.mode : "enfos",
       difficulty: ["easy", "normal", "hard", "insane", "impossible"].includes(msg.difficulty) ? msg.difficulty : "normal",
       inMatch: false,
       talentAwardSent: false,
@@ -383,7 +383,7 @@ function handleMsg(client, msg) {
     }
     if (typeof msg.ready === "boolean") client.ready = msg.ready;
     if (client.id === room.hostId) {
-      if (["enfos", "survival", "boss_rush"].includes(msg.mode)) room.mode = msg.mode;
+      if (["enfos", "survival", "boss_rush", "pvp"].includes(msg.mode)) room.mode = msg.mode;
       if (["easy", "normal", "hard", "insane", "impossible"].includes(msg.difficulty)) room.difficulty = msg.difficulty;
     }
     broadcastRoom(room);
@@ -413,22 +413,22 @@ function handleMsg(client, msg) {
       }
       if (room.game && !room.talentAwardSent && (room.game.state === "victory" || room.game.state === "defeat")) {
         room.talentAwardSent = true;
+        const isPvp = room.game.gameMode === "pvp";
+        const pvpWinner = typeof room.game.pvpWinner === "number" ? room.game.pvpWinner : -1;
+        const pvpScore = room.game.pvpScore || [0, 0];
         const victory = room.game.state === "victory";
-        const gain = computeEndgameTalentReward({
-          mode: room.game.gameMode,
-          round: room.game.round,
-          kills: room.game.kills,
-          victory,
-          difficulty: room.game.difficulty,
-        });
-        const rewardPkt = {
-          type: "match_end_talents",
-          gain, victory, mode: room.game.gameMode,
-          round: room.game.round, kills: room.game.kills,
-          difficulty: room.game.difficulty,
-        };
         let dirty = false;
         for (const c of room.clients) {
+          const hero = room.game.heroes.find((h) => h.playerId === c.id);
+          const pVictory = isPvp ? (!!hero && hero.team === pvpWinner) : victory;
+          const pKills = isPvp ? ((hero && hero.pvpKills) || 0) : room.game.kills;
+          const gain = computeEndgameTalentReward({
+            mode: room.game.gameMode,
+            round: room.game.round,
+            kills: pKills,
+            victory: pVictory,
+            difficulty: room.game.difficulty,
+          });
           let earnedTotal = null;
           if (c.userKey && usersDb[c.userKey]) {
             const u = usersDb[c.userKey];
@@ -438,7 +438,13 @@ function handleMsg(client, msg) {
             earnedTotal = u.talents.earned;
             dirty = true;
           }
-          c.send({ ...rewardPkt, earnedTotal });
+          c.send({
+            type: "match_end_talents",
+            gain, victory: pVictory, mode: room.game.gameMode,
+            round: room.game.round, kills: pKills,
+            difficulty: room.game.difficulty,
+            pvpWinner, pvpScore, earnedTotal,
+          });
         }
         if (dirty) persistUsers();
       }

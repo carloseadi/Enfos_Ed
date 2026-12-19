@@ -288,6 +288,8 @@ window.ENFOS = window.ENFOS || {};
       base = 1 + Math.floor(round * 0.65) + Math.floor(kills / 85);
     } else if (mode === "boss_rush") {
       base = 1 + Math.floor(round * 1.45) + Math.floor(kills * 0.6);
+    } else if (mode === "pvp") {
+      base = 1 + Math.floor(round * 0.5) + Math.floor(kills * 0.6) + (victory ? 4 : 0);
     } else {
       base = 1 + Math.floor(round * 0.35) + Math.floor(kills / 90) + (victory ? 6 : 0);
     }
