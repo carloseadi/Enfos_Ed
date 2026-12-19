@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Santuário de Enfo — Defesa de Hordas</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== ACCOUNT LOGIN / REGISTER SCREEN ==================== -->
+    <section id="auth-screen" class="overlay-screen">
+      <div class="auth-card">
+        <div class="cs-kicker">SANTUÁRIO DE ENFO · CONTA DE JOGADOR</div>
+        <h1 class="cs-title auth-title">Acesse sua Conta</h1>
+        <p class="auth-sub">Cadastre usuário e senha (sem e-mail) para manter seus <b>Pontos de Talento (0–100)</b> e sua árvore sempre salvos.</p>
+
+        <div class="auth-tabs">
+          <button id="auth-tab-login" class="auth-tab active" type="button">Entrar</button>
+          <button id="auth-tab-reg" class="auth-tab" type="button">Criar Conta</button>
+        </div>
+
+        <form id="auth-form" class="auth-form" autocomplete="off">
+          <label class="mp-field">
+            <span>Nome de Usuário</span>
+            <input id="auth-username" type="text" maxlength="20" placeholder="Ex: GuerreiroEd" required />
+          </label>
+          <label class="mp-field">
+            <span>Senha</span>
+            <input id="auth-password" type="password" maxlength="64" placeholder="Mínimo 4 caracteres" required />
+          </label>
+          <div id="auth-msg" class="auth-msg hidden"></div>
+          <button id="auth-submit-btn" class="btn-primary-gold auth-submit" type="submit">ENTRAR NO JOGO</button>
+        </form>
+
+        <div class="auth-foot">
+          <button id="btn-auth-guest" class="auth-guest-btn" type="button">Continuar como visitante (sem salvar na conta)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODE SELECT SCREEN ==================== -->
+    <section id="mode-select-screen" class="overlay-screen hidden">
+      <div class="ms-shell">
+        <div class="account-bar" id="account-bar">
+          <span class="acc-user">👤 <b id="acc-username">Visitante</b></span>
+          <span class="acc-sep">·</span>
+          <span class="acc-pts">🌳 <b id="acc-tal-pts">0/100</b> pts</span>
+          <button id="btn-acc-logout" class="btn-secondary btn-compact" type="button">Trocar Conta</button>
+        </div>
+        <div class="ms-header">
+          <div class="cs-kicker">ESTILO ENFO'S &amp; DOTA 2 · 20 CLASSES · SKILLS LV 10</div>
+          <h1 class="cs-title">Santuário de Enfo</h1>
+          <p class="ms-sub">Escolha o modo de jogo para entrar na arena:</p>
+        </div>
+        <div class="ms-cards">
+          <button class="ms-card ms-enfos" data-mode="enfos">
+            <div class="ms-badge">CLÁSSICO v3.8</div>
+            <div class="ms-icon">🛡</div>
+            <h2 class="ms-name">Santuário de Enfo</h2>
+            <p class="ms-desc">Defenda o Portal Sagrado contra 40 rounds contínuos que acumulam se você demorar para eliminar as hordas.</p>
+            <ul class="ms-feats">
+              <li>40 Rounds + Modo Infinito 41+</li>
+              <li>Portais ao Norte · 100 Vidas (Normal)</li>
+              <li>Regra Anti-Clog &amp; Fonte de Cura</li>
+              <li>Loja com upgrades Nv 1→5 &amp; Aghanim</li>
+            </ul>
+            <span class="ms-cta">ESCOLHER CLASSE →</span>
+          </button>
+
+          <button class="ms-card ms-survival" data-mode="survival">
+            <div class="ms-badge new">NOVO MODO</div>
+            <div class="ms-icon">💀</div>
+            <h2 class="ms-name">Arena Survival</h2>
+            <p class="ms-desc">Sobreviva o máximo possível em uma arena muito maior, cercado por hordas infinitas vindo de todos os lados!</p>
+            <ul class="ms-feats">
+              <li>Hordas infinitas com dificuldade crescente</li>
+              <li>Arena aberta 2× maior · 8 portais ao redor</li>
+              <li>4 Altares de Runas fixos para ajudar</li>
+              <li>Sem Portal de Vidas — morreu, acabou!</li>
+            </ul>
+            <span class="ms-cta">SOBREVIVER →</span>
+          </button>
+
+          <button class="ms-card ms-bossrush" data-mode="boss_rush">
+            <div class="ms-badge boss">BOSS RUSH</div>
+            <div class="ms-icon">👑</div>
+            <h2 class="ms-name">Duelo de Chefes</h2>
+            <p class="ms-desc">Zero creeps comuns! Apenas Chefes cada vez mais fortes, cada um com uma mecânica mortal exclusiva.</p>
+            <ul class="ms-feats">
+              <li>6 Chefes com mecânicas únicas e telegrafadas</li>
+              <li>Lv 3 inicial + 520g · Sem Portal de Vidas</li>
+              <li>4 Altares de Runas na arena aberta maior</li>
+              <li>Permadeath — morreu, acabou!</li>
+            </ul>
+            <span class="ms-cta">DESAFIAR CHEFES →</span>
+          </button>
+        </div>
+
+        <div class="mp-entry-bar">
+          <div class="mp-entry-info">
+            <strong>🌐 Jogar Online com Amigos (2 a 8 jogadores)</strong>
+            <span>Co-op nos 3 modos com servidor dedicado local/nuvem (execute <code>jogar-online.bat</code>)</span>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button id="btn-open-talents-ms" class="btn-talent-open" title="Distribua até 100 pontos permanentes acumulados no fim das partidas">🌳 TALENTOS <span id="tal-badge-ms">0/100</span></button>
+            <button id="btn-open-mp" class="btn-mp-open">ENTRAR / CRIAR SALA →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MULTIPLAYER LOBBY MODAL ==================== -->
+    <section id="mp-modal" class="modal-backdrop hidden">
+      <div class="mp-panel">
+        <header class="diff-header">
+          <div>
+            <div class="shop-kicker">MULTIPLAYER COOPERATIVO · 2 A 8 JOGADORES</div>
+            <h2 class="shop-title">Salas Online — Santuário de Enfo</h2>
+          </div>
+          <button id="btn-close-mp" class="btn-close-modal" title="Fechar">✕</button>
+        </header>
+
+        <div class="mp-status-msg" id="mp-status-msg"></div>
+
+        <!-- View 1: Create or Join -->
+        <div id="mp-connect-view" class="mp-connect-view">
+          <div class="mp-row-top">
+            <label class="mp-field">
+              <span>Seu Apelido</span>
+              <input id="mp-nick" type="text" maxlength="18" placeholder="Ex: Guerreiro" value="Jogador" />
+            </label>
+            <label class="mp-field">
+              <span>Sua Classe</span>
+              <select id="mp-class"></select>
+            </label>
+            <label class="mp-field mp-field-wide">
+              <span>Servidor (deixe padrão se abriu pelo link)</span>
+              <input id="mp-url" type="text" placeholder="ws://localhost:3000" />
+            </label>
+          </div>
+          <div class="mp-split">
+            <div class="mp-box">
+              <h3>Criar Nova Sala</h3>
+              <p>Você será o Host e escolherá o modo e a dificuldade.</p>
+              <button id="btn-mp-create" class="btn-primary-gold">CRIAR SALA</button>
+            </div>
+            <div class="mp-box">
+              <h3>Entrar em Sala Existente</h3>
+              <input id="mp-code-input" type="text" maxlength="6" placeholder="Código (ex: K7M2)" class="mp-code-input" />
+              <button id="btn-mp-join" class="btn-secondary">ENTRAR NA SALA</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 2: Active Room Lobby -->
+        <div id="mp-lobby-view" class="mp-lobby-view hidden">
+          <div class="mp-lobby-top">
+            <div class="mp-code-card">
+              <span>CÓDIGO DA SALA</span>
+              <strong id="mp-room-code">----</strong>
+              <button id="btn-mp-copy" class="btn-secondary btn-compact">Copiar</button>
+            </div>
+            <div class="mp-lobby-cfg">
+              <label class="mp-field">
+                <span>Modo</span>
+                <select id="mp-mode">
+                  <option value="enfos">Santuário de Enfo (40 Rounds)</option>
+                  <option value="survival">Arena Survival (Infinito)</option>
+                  <option value="boss_rush">Duelo de Chefes (Boss Rush)</option>
+                </select>
+              </label>
+              <label class="mp-field">
+                <span>Dificuldade</span>
+                <select id="mp-diff">
+                  <option value="easy">Fácil</option>
+                  <option value="normal" selected>Normal</option>
+                  <option value="hard">Difícil</option>
+                  <option value="insane">Insano</option>
+                  <option value="impossible">Impossível</option>
+                </select>
+              </label>
+              <label class="mp-field">
+                <span>Sua Classe</span>
+                <select id="mp-lobby-class"></select>
+              </label>
+            </div>
+          </div>
+          <div class="mp-players" id="mp-players-list"></div>
+          <footer class="mp-footer">
+            <button id="btn-mp-leave" class="btn-secondary">← Sair da Sala</button>
+            <div class="mp-footer-right">
+              <button id="btn-mp-mic" class="btn-secondary" title="Ligar/mutar microfone (WebRTC)">🎤 Ligar Mic</button>
+              <button id="btn-mp-ready" class="btn-secondary">Pronto</button>
+              <button id="btn-mp-start" class="btn-primary-gold hidden">INICIAR PARTIDA</button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CLASS SELECT OVERLAY ==================== -->
+    <section id="class-select-screen" class="overlay-screen hidden">
+      <div class="cs-shell">
+        <header class="cs-header">
+          <div class="cs-title-group">
+            <div class="cs-kicker">DEFESA DE HORDAS · <span id="cs-mode-label">SANTUÁRIO DE ENFO</span></div>
+            <h1 class="cs-title">Escolha seu Herói</h1>
+          </div>
+          <div class="cs-controls-right">
+            <button id="btn-open-talents-cs" class="btn-secondary btn-compact btn-talent-chip" title="Árvore de Talentos Ancestral (0-100 pts)">🌳 Talentos <span id="tal-badge-cs">0/100</span></button>
+            <button id="btn-change-mode" class="btn-secondary btn-compact" title="Trocar modo de jogo">⇄ Modo</button>
+            <label class="ally-toggle" title="Ativa um herói aliado controlado pela IA para lutar ao seu lado">
+              <input type="checkbox" id="ally-toggle-input" />
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-label">Aliado IA</span>
+            </label>
+          </div>
+        </header>
+
+        <div class="cs-filter-bar" id="cs-filter-bar">
+          <button class="filter-chip active" data-filter="all">Todos (20)</button>
+          <button class="filter-chip" data-filter="support">Suporte (2)</button>
+          <button class="filter-chip" data-filter="STR">Força (STR)</button>
+          <button class="filter-chip" data-filter="AGI">Agilidade (AGI)</button>
+          <button class="filter-chip" data-filter="INT">Inteligência (INT)</button>
+          <button class="filter-chip" data-filter="melee">Corpo a Corpo</button>
+          <button class="filter-chip" data-filter="ranged">À Distância</button>
+          <button class="filter-chip" data-filter="magic">Dano Mágico</button>
+          <button class="filter-chip" data-filter="fine">Dano Fino / Crítico</button>
+        </div>
+
+        <div class="cs-body">
+          <div class="hero-grid" id="hero-grid"></div>
+          <aside class="hero-detail" id="hero-detail"></aside>
+        </div>
+
+        <footer class="cs-footer">
+          <div class="cs-keyhints">
+            <span><kbd>RMB</kbd> Mover / Atacar</span>
+            <span><kbd>A</kbd>+<kbd>LMB</kbd> Attack-Move</span>
+            <span><kbd>S</kbd> Parar</span>
+            <span><kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> Habilidades</span>
+            <span><kbd>1</kbd>–<kbd>6</kbd> Itens</span>
+            <span><kbd>B</kbd> Loja</span>
+          </div>
+          <button id="start-game-btn" class="btn-primary-gold">ESCOLHER DIFICULDADE →</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== DIFFICULTY SELECT MODAL (after choosing class!) ==================== -->
+    <section id="difficulty-modal" class="modal-backdrop hidden">
+      <div class="diff-panel">
+        <header class="diff-header">
+          <div>
+            <div class="shop-kicker">DESAFIO DO SANTUÁRIO</div>
+            <h2 class="shop-title">Escolha a Dificuldade — <span id="diff-hero-name"></span></h2>
+          </div>
+          <button id="btn-close-diff" class="btn-close-modal" title="Voltar para classes">✕</button>
+        </header>
+        <div class="diff-cards" id="diff-cards"></div>
+        <footer class="diff-footer">
+          <button id="btn-diff-back" class="btn-secondary">← Trocar Classe</button>
+          <button id="btn-diff-start" class="btn-primary-gold">COMEÇAR PARTIDA</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN GAME SCREEN ==================== -->
+    <main id="game-screen" class="game-screen hidden">
+      <!-- Top Bar -->
+      <header class="hud-top">
+        <div class="hud-top-left">
+          <div class="top-pill pill-round">
+            <span class="pill-label">ROUND</span>
+            <span class="pill-value" id="hud-round">1 / 40</span>
+            <span class="diff-hud-tag" id="hud-diff-tag">NORMAL</span>
+          </div>
+          <div class="top-pill pill-wave">
+            <span class="pill-label" id="hud-wave-state">PREPARAÇÃO</span>
+            <span class="pill-value" id="hud-wave-info">12s</span>
+          </div>
+          <button id="btn-next-wave" class="btn-wave-skip" title="Inicia o próximo round imediatamente (+Ouro bônus)">
+            ▶ Iniciar Agora
+          </button>
+          <div class="top-pill pill-clog hidden" id="hud-clog-pill" title="Regra Anti-Clog (estilo v3.8): se acumular monstros demais, 5 serão teleportados direto ao Portal!">
+            <span class="pill-label">⚠ ACÚMULO</span>
+            <span class="pill-value" id="hud-clog-val">0 / 90</span>
+          </div>
+          <div class="next-wave-preview" id="hud-wave-preview"></div>
+        </div>
+
+        <div class="hud-top-center">
+          <div class="life-banner" id="hud-life-banner" title="Vidas do Portal do Santuário. Não deixe as hordas atravessarem!">
+            <span class="life-icon" id="life-icon"></span>
+            <span class="life-label" id="hud-life-label">SANTUÁRIO</span>
+            <span class="life-val" id="hud-lives">100 / 100</span>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="top-pill pill-gold" title="Ouro atual (+ouro por abate, round e tempo)">
+            <span class="gold-dot"></span>
+            <span class="pill-value" id="hud-gold">180</span>
+            <span class="pill-sub">g</span>
+          </div>
+          <div class="top-pill pill-kills" title="Monstros eliminados">
+            <span class="pill-label">ABATES</span>
+            <span class="pill-value" id="hud-kills">0</span>
+          </div>
+          <div id="hud-voice-strip" class="hud-voice-strip hidden"></div>
+          <button id="btn-voice-mic" class="hud-icon-btn hidden" title="Ligar/Mutar Microfone (M)">🎤</button>
+          <button id="btn-hero-mode" class="hud-icon-btn" title="Alternar visual dos heróis: 3D 360° ou Arte 2.5D">3D</button>
+          <button id="btn-speed" class="hud-icon-btn" title="Velocidade do jogo">1x</button>
+          <button id="btn-mute" class="hud-icon-btn" title="Ligar/Desligar som">🔊</button>
+          <button id="btn-pause" class="hud-icon-btn" title="Pausar (P)">⏸</button>
+          <button id="btn-change-class" class="hud-icon-btn" title="Voltar à seleção de classes">⇄</button>
+        </div>
+      </header>
+
+      <!-- Arena Canvas Container -->
+      <div class="arena-wrap" id="arena-wrap">
+        <canvas id="game-canvas"></canvas>
+        <canvas id="overlay-canvas"></canvas>
+
+        <!-- Dynamic banners inside battlefield -->
+        <div id="wave-banner" class="wave-banner hidden"></div>
+        <div id="targeting-hint" class="targeting-hint hidden"></div>
+        <div id="death-overlay" class="death-overlay hidden">
+          <div class="death-card">
+            <div class="death-title">HERÓI CAÍDO</div>
+            <div class="death-sub">Renascendo na Fonte em <span id="respawn-timer">6</span>s</div>
+          </div>
+        </div>
+        <div id="pause-overlay" class="pause-overlay hidden">
+          <div class="pause-card">
+            <h2>PAUSADO</h2>
+            <p class="pause-hint">Pressione <kbd>P</kbd> ou <kbd>ESC</kbd> para continuar</p>
+            <div class="pause-actions">
+              <button id="btn-resume" class="btn-primary-gold">Continuar</button>
+              <button id="btn-restart-pause" class="btn-secondary">Reiniciar Partida</button>
+              <button id="btn-menu-pause" class="btn-secondary">Trocar Classe</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Dota-Style Command Console -->
+      <footer class="hud-bottom">
+        <!-- Minimap -->
+        <div class="hud-minimap-box">
+          <canvas id="minimap-canvas" width="154" height="98"></canvas>
+          <div class="minimap-caption">MAPA · [RMB] MOVER</div>
+        </div>
+
+        <!-- Hero Portrait & Stats -->
+        <div class="hud-hero-card">
+          <div class="portrait-frame">
+            <div id="hud-portrait" class="portrait-art"></div>
+            <div class="level-badge" id="hud-level">1</div>
+            <div class="xp-ring-bar"><div class="xp-ring-fill" id="hud-xp-bar"></div></div>
+          </div>
+          <div class="hero-stats-col">
+            <div class="hero-name-row">
+              <span id="hud-hero-name" class="hud-hero-name">—</span>
+              <span id="hud-attr-badge" class="attr-badge attr-STR">STR</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-cell" title="Dano de ataque"><span class="st-k">ATQ</span><span id="st-dmg">0</span></div>
+              <div class="stat-cell" title="Armadura física"><span class="st-k">ARM</span><span id="st-arm">0</span></div>
+              <div class="stat-cell" title="Velocidade de ataque"><span class="st-k">VEL</span><span id="st-as">1.0</span></div>
+              <div class="stat-cell" title="Resistência mágica"><span class="st-k">RM</span><span id="st-mr">0%</span></div>
+              <div class="stat-cell" title="Chance de acerto crítico"><span class="st-k">CRI</span><span id="st-crit">0%</span></div>
+              <div class="stat-cell" title="Amplificação mágica"><span class="st-k">AMP</span><span id="st-amp">0%</span></div>
+            </div>
+            <div class="attr-row">
+              <span class="attr-val attr-c-str" title="Força: +HP, +Regen HP">STR <b id="st-str">0</b></span>
+              <span class="attr-val attr-c-agi" title="Agilidade: +Armadura, +Vel. Ataque">AGI <b id="st-agi">0</b></span>
+              <span class="attr-val attr-c-int" title="Inteligência: +Mana, +Regen MP, +Amp Mágico">INT <b id="st-int">0</b></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Bars + Skills -->
+        <div class="hud-center-console">
+          <div class="skill-points-bar" id="skill-points-bar">
+            <span class="sp-glow hidden" id="sp-indicator">★ <b id="sp-count">0</b> ponto(s) de habilidade disponível</span>
+            <span class="status-effects" id="hud-buffs"></span>
+          </div>
+          <div class="skills-row" id="skills-row"></div>
+          <div class="vitals-stack">
+            <div class="vital-bar hp-bar">
+              <div class="vital-fill" id="hp-fill"></div>
+              <div class="vital-text">
+                <span id="hp-text">0 / 0</span>
+                <span class="vital-regen" id="hp-regen">+0.0/s</span>
+              </div>
+            </div>
+            <div class="vital-bar mp-bar">
+              <div class="vital-fill" id="mp-fill"></div>
+              <div class="vital-text">
+                <span id="mp-text">0 / 0</span>
+                <span class="vital-regen" id="mp-regen">+0.0/s</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Inventory + Dedicated Aghanim Slot + Shop Button -->
+        <div class="hud-inv-console">
+          <div class="inv-grid" id="inv-grid"></div>
+          <div class="agh-slot-wrap">
+            <button id="btn-aghanim" class="agh-slot" title="Slot dedicado de Aghanim [G]">
+              <span id="agh-icon"></span>
+              <span class="agh-key">G</span>
+              <span class="agh-lvl" id="agh-lvl">0/3</span>
+              <span class="inv-up-btn hidden" id="agh-up-dot">▲</span>
+            </button>
+          </div>
+          <div class="inv-actions">
+            <button id="btn-shop" class="btn-shop">
+              <span class="shop-ico">⚖</span>
+              <span>LOJA</span>
+              <kbd>B</kbd>
+            </button>
+            <div class="inv-tip">RMB vende · 1–6 usa</div>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- ==================== SHOP MODAL ==================== -->
+    <section id="shop-modal" class="modal-backdrop hidden">
+      <div class="shop-panel">
+        <header class="shop-header">
+          <div>
+            <div class="shop-kicker">MERCADOR &amp; FORJA DE ENFO</div>
+            <h2 class="shop-title">Loja de Itens</h2>
+          </div>
+          <div class="shop-header-right">
+            <div class="shop-gold"><span class="gold-dot"></span><span id="shop-gold-val">0</span><small>g</small></div>
+            <button id="btn-close-shop" class="btn-close-modal" title="Fechar (B / ESC)">✕</button>
+          </div>
+        </header>
+
+        <div class="shop-tabs" id="shop-tabs">
+          <button class="shop-tab active" data-cat="all">Todos</button>
+          <button class="shop-tab" data-cat="consumables">Consumíveis &amp; Tomos</button>
+          <button class="shop-tab" data-cat="basic">Básicos</button>
+          <button class="shop-tab" data-cat="damage">Armas &amp; Dano</button>
+          <button class="shop-tab" data-cat="magic">Magia &amp; Arcano</button>
+          <button class="shop-tab" data-cat="defense">Defesa &amp; Botas</button>
+        </div>
+
+        <div class="shop-body">
+          <div class="shop-items-grid" id="shop-items-grid"></div>
+          <aside class="shop-detail" id="shop-detail">
+            <div class="shop-detail-empty">Passe o mouse ou clique em um item para ver receita, atributos e efeitos.</div>
+          </aside>
+        </div>
+
+        <footer class="shop-footer">
+          <div class="shop-inv-preview" id="shop-inv-preview"></div>
+          <div class="shop-hint">Clique em um item para comprar · Receitas combinam automaticamente peças da mochila!</div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== ANCESTRAL TALENT TREE MODAL (0..100 pts) ==================== -->
+    <section id="talent-modal" class="modal-backdrop hidden">
+      <div class="talent-panel">
+        <header class="diff-header">
+          <div>
+            <div class="shop-kicker">PROGRESSÃO PERMANENTE · 5 RAMIFICAÇÕES · 189 SLOTS (MÁX 100 PONTOS)</div>
+            <h2 class="shop-title">Árvore de Talentos Ancestral</h2>
+          </div>
+          <div class="talent-counters">
+            <div class="tal-stat"><span>DISPONÍVEIS</span><strong id="tal-avail">0</strong></div>
+            <div class="tal-stat"><span>GASTOS</span><strong id="tal-spent">0</strong></div>
+            <div class="tal-stat total"><span>ACUMULADOS</span><strong id="tal-earned">0 / 100</strong></div>
+            <button id="btn-close-talents" class="btn-close-modal" title="Fechar">✕</button>
+          </div>
+        </header>
+
+        <div class="talent-note" id="talent-note">
+          Ganhe pontos ao concluir partidas (mais pontos em rounds altos e dificuldades maiores). Você pode resetar 100% grátis fora da partida. Com limite de <b>100 pontos</b> em uma árvore de <b>189</b>, escolha bem seu caminho!
+        </div>
+
+        <div class="talent-branches" id="talent-branches"></div>
+
+        <footer class="talent-footer">
+          <div class="talent-detail-line" id="talent-detail-line">Passe o mouse ou clique em um talento disponível para evoluir (+1 pt).</div>
+          <div class="talent-footer-btns">
+            <span id="tal-save-status" class="tal-save-status saved">✓ Salvo</span>
+            <button id="btn-reset-talents" class="btn-secondary">↺ Resetar Árvore</button>
+            <button id="btn-save-talents" class="btn-talent-open">💾 Salvar Árvore</button>
+            <button id="btn-done-talents" class="btn-primary-gold">Concluir</button>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== ENDGAME MODAL ==================== -->
+    <section id="endgame-modal" class="modal-backdrop hidden">
+      <div class="endgame-card">
+        <div class="endgame-kicker" id="endgame-kicker">FIM DE JOGO</div>
+        <h2 class="endgame-title" id="endgame-title">Santuário Perdido</h2>
+        <p class="endgame-desc" id="endgame-desc"></p>
+        <div class="endgame-stats" id="endgame-stats"></div>
+        <div class="endgame-actions" id="endgame-actions"></div>
+      </div>
+    </section>
+
+    <!-- Global Floating Tooltip -->
+    <div id="floating-tooltip" class="floating-tooltip hidden"></div>
+  </div>
+
+  <!-- Local Three.js (UMD build works via file:// and http:// offline!) -->
+  <script src="vendor/three.min.js"></script>
+  <!-- Scripts loaded in clean dependency order -->
+  <script src="src/engine/utils.js"></script>
+  <script src="src/data/icons.js"></script>
+  <script src="src/data/heroSprites.js"></script>
+  <script src="src/data/classes.js"></script>
+  <script src="src/data/items.js"></script>
+  <script src="src/data/waves.js"></script>
+  <script src="src/data/talents.js"></script>
+  <script src="src/engine/audio.js"></script>
+  <script src="src/engine/renderer.js"></script>
+  <script src="src/engine/models3d.js"></script>
+  <script src="src/engine/renderer3d.js"></script>
+  <script src="src/engine/game.js"></script>
+  <script src="src/engine/auth.js"></script>
+  <script src="src/engine/netclient.js"></script>
+  <script src="src/engine/voice.js"></script>
+  <script src="src/ui/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "santuario-de-enfo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Santuário de Enfo — Defesa de Hordas estilo Enfo's / Dota 2 (2-8 jogadores online)",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
