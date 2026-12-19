@@ -29,7 +29,7 @@ window.ENFOS = window.ENFOS || {};
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 0.94;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x0d180e).convertSRGBToLinear();
@@ -128,6 +128,7 @@ window.ENFOS = window.ENFOS || {};
       this.shared.discGeo = new THREE.CircleGeometry(1, 36);
       this.shared.discGeo.rotateX(-Math.PI / 2);
       this.shared.unitCyl = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+      this.shared.meteorRockGeo = new THREE.DodecahedronGeometry(1, 0);
     }
 
     initVfxTextures() {
@@ -1358,13 +1359,8 @@ window.ENFOS = window.ENFOS || {};
       }
       this.motesPts.position.y = Math.sin(t * 0.8) * 0.7;
 
-      // Clear previous frame's ephemeral 3D FX (slash arcs, volumetric lightning, rings, glow sprites) FIRST!
-      for (const m of this.dynamicFx) {
-        this.scene.remove(m);
-        if (m.userData && m.userData.tempGeo && m.geometry) m.geometry.dispose();
-        if (m.material) m.material.dispose();
-      }
-      this.dynamicFx.length = 0;
+      // Clear previous frame's ephemeral 3D FX & rewind reusable pools (zero GC churn at 60 FPS!)
+      this.beginFxFrame();
       this.spellLight1.intensity *= 0.72;
       this.spellLight2.intensity *= 0.74;
 
@@ -1376,7 +1372,11 @@ window.ENFOS = window.ENFOS || {};
         this.syncHero(hh, t);
       }
       for (const [id, obj] of this.heroMeshes) {
-        if (!aliveH.has(id)) { this.scene.remove(obj.group); this.heroMeshes.delete(id); }
+        if (!aliveH.has(id)) {
+          this.scene.remove(obj.group);
+          this.disposeEntityDeep(obj.group);
+          this.heroMeshes.delete(id);
+        }
       }
 
       // Sync Enemies
@@ -1444,7 +1444,11 @@ window.ENFOS = window.ENFOS || {};
         if (obj.bossRing) obj.bossRing.rotation.y = t * 1.4;
       }
       for (const [id, obj] of this.enemyMeshes) {
-        if (!aliveE.has(id)) { this.scene.remove(obj.group); this.enemyMeshes.delete(id); }
+        if (!aliveE.has(id)) {
+          this.scene.remove(obj.group);
+          this.disposeEntityDeep(obj.group);
+          this.enemyMeshes.delete(id);
+        }
       }
 
       // Sync Summons
@@ -1466,7 +1470,11 @@ window.ENFOS = window.ENFOS || {};
         obj.mat.emissive.setHex(s.hitFlash > 0 ? 0x777777 : 0x000000);
       }
       for (const [id, obj] of this.summonMeshes) {
-        if (!aliveS.has(id)) { this.scene.remove(obj.group); this.summonMeshes.delete(id); }
+        if (!aliveS.has(id)) {
+          this.scene.remove(obj.group);
+          this.disposeEntityDeep(obj.group);
+          this.summonMeshes.delete(id);
+        }
       }
 
       // Sync Projectiles (glowing multi-layer projectiles with additive bloom halos + trails!)
@@ -1586,12 +1594,12 @@ window.ENFOS = window.ENFOS || {};
           this.addSegBeam(v1, cur, 1.85 * a, col, a * 0.42);
           this.addSegBeam(v1, cur, 0.65 * a, 0xffefaa, a * 0.85);
           const rock = new THREE.Mesh(
-            new THREE.DodecahedronGeometry(2.1 * (0.6 + a * 0.55), 0),
+            this.shared.meteorRockGeo || this.shared.oct,
             new THREE.MeshStandardMaterial({ color: 0x3b2218, emissive: col, emissiveIntensity: 1.6, roughness: 0.7 })
           );
           rock.position.copy(cur);
+          rock.scale.setScalar(2.1 * (0.6 + a * 0.55));
           rock.rotation.set(t * 9, t * 7, t * 5);
-          rock.userData.tempGeo = true;
           this.scene.add(rock); this.dynamicFx.push(rock);
           const coma = new THREE.Mesh(
             this.shared.oct,
@@ -1656,51 +1664,34 @@ window.ENFOS = window.ENFOS || {};
         }
       }
 
-      // Soft glowing expanding shockwave discs + crisp outer energy rings
+      // Soft glowing expanding shockwave discs + crisp outer energy rings (pooled!)
       for (const rg of game.rings) {
         const a = Math.max(0, rg.t / rg.maxT);
         const rad = rg.r * S;
-        const disc = new THREE.Mesh(
-          this.shared.discGeo,
-          new THREE.MeshBasicMaterial({
-            map: this.shared.waveRingTex, color: rg.color, transparent: true,
-            opacity: a * 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
-          })
-        );
+        const disc = this.takeWaveDisc();
+        disc.material.color.set(rg.color);
+        disc.material.opacity = a * 0.85;
         disc.scale.set(rad, 1, rad);
         disc.position.set(WX(rg.x), 0.34, WZ(rg.y));
-        this.scene.add(disc);
-        this.dynamicFx.push(disc);
 
-        const rim = new THREE.Mesh(
-          this.shared.ring,
-          new THREE.MeshBasicMaterial({
-            color: rg.color, transparent: true, opacity: a * 0.72,
-            blending: THREE.AdditiveBlending, depthWrite: false,
-          })
-        );
+        const rim = this.takeRingMesh();
+        rim.material.color.set(rg.color);
+        rim.material.opacity = a * 0.72;
         rim.scale.set(rad * 0.92, 0.6, rad * 0.92);
         rim.position.set(WX(rg.x), 0.42 + (1 - a) * 1.4, WZ(rg.y));
-        this.scene.add(rim);
-        this.dynamicFx.push(rim);
 
         if (rg.r >= 115) {
-          const crown = new THREE.Mesh(
-            this.shared.unitCyl,
-            new THREE.MeshBasicMaterial({
-              color: rg.color, transparent: true, opacity: a * 0.34,
-              blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-            })
-          );
+          const crown = this.takeBeamMesh();
+          crown.material.color.set(rg.color);
+          crown.material.opacity = a * 0.34;
           crown.position.set(WX(rg.x), 1.8 * a, WZ(rg.y));
           crown.scale.set(rad * 0.88, 3.6 * a, rad * 0.88);
-          this.scene.add(crown);
-          this.dynamicFx.push(crown);
+          crown.quaternion.identity();
         }
       }
 
-      // Elongated directional additive spark/shard streaks (capped for smooth 60 FPS online!)
-      const pCount = Math.min(game.particles.length, 85);
+      // Elongated directional additive spark/shard streaks (pooled, zero material allocs!)
+      const pCount = Math.min(game.particles.length, 65);
       for (let i = 0; i < pCount; i++) {
         const pt = game.particles[i];
         const a = Math.max(0, pt.t / pt.maxT);
@@ -1708,23 +1699,19 @@ window.ENFOS = window.ENFOS || {};
         if (speed > 20) {
           const len = U.clamp(speed * 0.032 * a, 0.5, 3.2);
           const ang = Math.atan2(pt.vx, pt.vy);
-          const st = new THREE.Mesh(
-            this.shared.unitCyl,
-            new THREE.MeshBasicMaterial({
-              color: pt.color, transparent: true, opacity: a * 0.9,
-              blending: THREE.AdditiveBlending, depthWrite: false,
-            })
-          );
+          const st = this.takeBeamMesh();
+          st.material.color.set(pt.color);
+          st.material.opacity = a * 0.9;
           st.position.set(WX(pt.x), 2.0 + (1 - a) * 2.6, WZ(pt.y));
           st.scale.set(Math.max(0.08, pt.r * 0.05), len, Math.max(0.08, pt.r * 0.05));
           st.rotation.set(Math.PI / 2, 0, -ang);
-          this.scene.add(st);
-          this.dynamicFx.push(st);
         } else {
           const sz = pt.r * 0.32 * (0.65 + a * 0.55);
           this.addGlowSprite(WX(pt.x), 2.1 + (1 - a) * 2.8, WZ(pt.y), sz, pt.color, a * 0.85);
         }
       }
+
+      this.endFxFrame();
 
       // Render WebGL Scene
       this.renderer.render(this.scene, this.camera);
@@ -1940,7 +1927,118 @@ window.ENFOS = window.ENFOS || {};
       obj.radRing.visible = h.stats.burnAura > 0;
     }
 
-    // ==================== MODERN VFX HELPERS (Additive Glow, Volumetric Lightning, Animated Spell Zones) ====================
+    // ==================== MODERN VFX HELPERS (Pooled Zero-GC Glow, Lightning, Safe Entity Dispose) ====================
+    ensureFxPools() {
+      if (this._fxPoolsReady) return;
+      this._fxPoolsReady = true;
+      this._fxSpritePool = []; this._fxSpriteUsed = 0;
+      this._fxBeamPool = []; this._fxBeamUsed = 0;
+      this._fxWavePool = []; this._fxWaveUsed = 0;
+      this._fxRingPool = []; this._fxRingUsed = 0;
+      this._tmpDir = new THREE.Vector3();
+      this._tmpUp = new THREE.Vector3(0, 1, 0);
+      this._sharedGeoSet = new Set();
+      this._sharedMatSet = new Set();
+      for (const v of Object.values(this.shared || {})) {
+        if (v && v.isBufferGeometry) this._sharedGeoSet.add(v);
+        if (v && v.isMaterial) this._sharedMatSet.add(v);
+      }
+    }
+
+    beginFxFrame() {
+      this.ensureFxPools();
+      for (const m of this.dynamicFx) {
+        this.scene.remove(m);
+        if (m.userData && m.userData.tempGeo && m.geometry) m.geometry.dispose();
+        if (m.material) m.material.dispose();
+      }
+      this.dynamicFx.length = 0;
+      this._fxSpriteUsed = 0;
+      this._fxBeamUsed = 0;
+      this._fxWaveUsed = 0;
+      this._fxRingUsed = 0;
+    }
+
+    endFxFrame() {
+      for (let i = this._fxSpriteUsed; i < this._fxSpritePool.length; i++) this._fxSpritePool[i].visible = false;
+      for (let i = this._fxBeamUsed; i < this._fxBeamPool.length; i++) this._fxBeamPool[i].visible = false;
+      for (let i = this._fxWaveUsed; i < this._fxWavePool.length; i++) this._fxWavePool[i].visible = false;
+      for (let i = this._fxRingUsed; i < this._fxRingPool.length; i++) this._fxRingPool[i].visible = false;
+    }
+
+    takeBeamMesh() {
+      this.ensureFxPools();
+      if (this._fxBeamUsed >= this._fxBeamPool.length) {
+        const m = new THREE.Mesh(
+          this.shared.unitCyl,
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff, transparent: true, opacity: 1,
+            blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+          })
+        );
+        this.scene.add(m);
+        this._fxBeamPool.push(m);
+      }
+      const mesh = this._fxBeamPool[this._fxBeamUsed++];
+      mesh.visible = true;
+      return mesh;
+    }
+
+    takeWaveDisc() {
+      this.ensureFxPools();
+      if (this._fxWaveUsed >= this._fxWavePool.length) {
+        const m = new THREE.Mesh(
+          this.shared.discGeo,
+          new THREE.MeshBasicMaterial({
+            map: this.shared.waveRingTex, color: 0xffffff, transparent: true,
+            opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
+          })
+        );
+        this.scene.add(m);
+        this._fxWavePool.push(m);
+      }
+      const mesh = this._fxWavePool[this._fxWaveUsed++];
+      mesh.visible = true;
+      return mesh;
+    }
+
+    takeRingMesh() {
+      this.ensureFxPools();
+      if (this._fxRingUsed >= this._fxRingPool.length) {
+        const m = new THREE.Mesh(
+          this.shared.ring,
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff, transparent: true, opacity: 1,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          })
+        );
+        this.scene.add(m);
+        this._fxRingPool.push(m);
+      }
+      const mesh = this._fxRingPool[this._fxRingUsed++];
+      mesh.visible = true;
+      return mesh;
+    }
+
+    disposeEntityDeep(group) {
+      this.ensureFxPools();
+      const disposedGeo = new Set();
+      const disposedMat = new Set();
+      group.traverse((child) => {
+        if (child.geometry && !this._sharedGeoSet.has(child.geometry) && !disposedGeo.has(child.geometry)) {
+          disposedGeo.add(child.geometry);
+          child.geometry.dispose();
+        }
+        const mats = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+        for (const mat of mats) {
+          if (!this._sharedMatSet.has(mat) && !disposedMat.has(mat) && !(child.userData && child.userData.sharedMat)) {
+            disposedMat.add(mat);
+            mat.dispose();
+          }
+        }
+      });
+    }
+
     disposeGroupDeep(group) {
       group.traverse((child) => {
         if (child.userData && child.userData.tempGeo && child.geometry) child.geometry.dispose();
@@ -1949,32 +2047,38 @@ window.ENFOS = window.ENFOS || {};
     }
 
     addGlowSprite(x, y, z, size, color, opacity) {
-      const mat = new THREE.SpriteMaterial({
-        map: this.shared.glowTex, color, transparent: true, opacity,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      });
-      const sp = new THREE.Sprite(mat);
+      this.ensureFxPools();
+      if (this._fxSpriteUsed >= this._fxSpritePool.length) {
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: this.shared.glowTex, color: 0xffffff, transparent: true, opacity: 1,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          })
+        );
+        this.scene.add(sp);
+        this._fxSpritePool.push(sp);
+      }
+      const sp = this._fxSpritePool[this._fxSpriteUsed++];
+      sp.visible = true;
+      sp.material.color.set(color);
+      sp.material.opacity = opacity;
       sp.position.set(x, y, z);
       sp.scale.set(size, size, 1);
-      this.scene.add(sp);
-      this.dynamicFx.push(sp);
       return sp;
     }
 
     addSegBeam(v1, v2, radius, color, opacity) {
-      const dir = new THREE.Vector3().subVectors(v2, v1);
-      const len = dir.length();
+      this.ensureFxPools();
+      this._tmpDir.subVectors(v2, v1);
+      const len = this._tmpDir.length();
       if (len < 0.05) return;
-      const mat = new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity,
-        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-      });
-      const cyl = new THREE.Mesh(this.shared.unitCyl, mat);
+      const cyl = this.takeBeamMesh();
+      cyl.material.color.set(color);
+      cyl.material.opacity = opacity;
       cyl.position.addVectors(v1, v2).multiplyScalar(0.5);
       cyl.scale.set(radius, len, radius);
-      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-      this.scene.add(cyl);
-      this.dynamicFx.push(cyl);
+      this._tmpDir.divideScalar(len);
+      cyl.quaternion.setFromUnitVectors(this._tmpUp, this._tmpDir);
     }
 
     drawVolumetricLightning(v1, v2, baseW, color, alpha, seed, forks = 2) {

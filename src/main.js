@@ -133,9 +133,10 @@
     last = now;
 
     if (net && net.inMatch) {
+      net.stepVisuals(dt);
       if (game.rmbHeld && game.state === "playing") {
         holdMoveAcc += dt;
-        if (holdMoveAcc >= 0.08) {
+        if (holdMoveAcc >= 0.07) {
           holdMoveAcc = 0;
           net.sendCmd({ type: "rmb", x: game.mouseWorld.x, y: game.mouseWorld.y });
         }

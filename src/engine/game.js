@@ -414,8 +414,17 @@ window.ENFOS = window.ENFOS || {};
       }
     }
 
-    getSnapshot() {
-      return {
+    getSnapshot(compact = false) {
+      const roundStats = (st) => {
+        if (!compact || !st) return st;
+        const out = {};
+        for (const k of Object.keys(st)) {
+          const v = st[k];
+          out[k] = typeof v === "number" ? Math.round(v * 100) / 100 : v;
+        }
+        return out;
+      };
+      const base = {
         state: this.state,
         gameMode: this.gameMode,
         difficulty: this.difficulty,
@@ -438,7 +447,11 @@ window.ENFOS = window.ENFOS || {};
         pvpTimer: Math.round((this.pvpTimer || 0) * 10) / 10,
         pvpWinner: typeof this.pvpWinner === "number" ? this.pvpWinner : -1,
         banner: this.banner ? { title: this.banner.title, sub: this.banner.sub, boss: !!this.banner.boss } : null,
-        currentWave: this.currentWave ? { name: this.currentWave.name, boss: !!this.currentWave.boss, groups: this.currentWave.groups } : null,
+        currentWave: this.currentWave
+          ? (compact && this.wavePhase !== "prep"
+            ? { name: this.currentWave.name, boss: !!this.currentWave.boss }
+            : { name: this.currentWave.name, boss: !!this.currentWave.boss, groups: this.currentWave.groups })
+          : null,
         heroes: this.heroes.map((h) => ({
           id: h.id,
           playerId: h.playerId,
@@ -474,64 +487,117 @@ window.ENFOS = window.ENFOS || {};
           inventory: h.inventory.map((s) => (s ? { id: s.id, lvl: s.lvl || 1, charges: s.charges || 0, cd: Math.round((s.cd || 0) * 10) / 10 } : null)),
           tomes: h.tomes,
           buffs: Object.fromEntries(Object.entries(h.buffs).filter(([, v]) => v && v.dur > 0).map(([k, v]) => [k, { dur: Math.round(v.dur * 10) / 10, label: v.label }])),
-          stats: h.stats,
-        })),
-        enemies: this.enemies.map((e) => ({
-          id: e.id, defId: e.def ? e.def.id : (e.defId || ""), name: e.name, kind: e.kind, boss: e.boss,
-          x: Math.round(e.x), y: Math.round(e.y), r: e.r,
-          hp: Math.round(e.hp), maxHp: e.maxHp,
-          color: e.color, accent: e.accent,
-          facing: Math.round(e.facing * 100) / 100,
-          hitFlash: Math.round((e.hitFlash || 0) * 100) / 100,
-          stunTimer: Math.round((e.stunTimer || 0) * 100) / 100,
-          rootTimer: Math.round((e.rootTimer || 0) * 100) / 100,
-          slowTimer: Math.round((e.slowTimer || 0) * 100) / 100,
-          armorShred: e.armorShred || 0,
-          spawnGlow: Math.round((e.spawnGlow || 0) * 100) / 100,
-        })),
-        summons: this.summons.map((s) => ({
-          id: s.id, kind: s.kind, x: Math.round(s.x), y: Math.round(s.y), r: s.r,
-          hp: Math.round(s.hp), maxHp: s.maxHp, color: s.color,
-          facing: Math.round(s.facing * 100) / 100,
-          walkAnim: Math.round((s.walkAnim || 0) * 10) / 10,
-          hitFlash: Math.round((s.hitFlash || 0) * 100) / 100,
-        })),
-        projectiles: this.projectiles.slice(0, 95).map((p) => ({
-          _pid: p._pid || (p._pid = `p${this.nextId++}`),
-          x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy),
-          r: p.r, color: p.color, kind: p.kind,
-        })),
-        zones: this.zones.map((z) => ({
-          _zid: z._zid || (z._zid = `z${this.nextId++}`),
-          x: Math.round(z.x), y: Math.round(z.y), r: z.r, kind: z.kind, color: z.color,
-          dur: Math.round(z.dur * 100) / 100, maxDur: z.maxDur, delay: z.delay || 0,
-        })),
-        beams: this.beams.slice(0, 40).map((b) => ({
-          x1: Math.round(b.x1), y1: Math.round(b.y1), x2: Math.round(b.x2), y2: Math.round(b.y2),
-          color: b.color, w: b.w, t: Math.round(b.t * 100) / 100, maxT: b.maxT,
-          bolt: !!b.bolt, dashBolt: !!b.dashBolt, skyBolt: !!b.skyBolt, meteorTrail: !!b.meteorTrail, seed: b.seed || 1,
-        })),
-        rings: this.rings.slice(0, 45).map((rg) => ({
-          x: Math.round(rg.x), y: Math.round(rg.y), r: Math.round(rg.r), color: rg.color,
-          t: Math.round(rg.t * 100) / 100, maxT: rg.maxT,
-        })),
-        particles: this.particles.slice(0, 95).map((pt) => ({
-          x: Math.round(pt.x), y: Math.round(pt.y), r: pt.r, color: pt.color,
-          t: Math.round(pt.t * 100) / 100, maxT: pt.maxT,
-        })),
-        texts: this.texts.slice(-45).map((tx) => ({
-          x: Math.round(tx.x), y: Math.round(tx.y), text: tx.text, color: tx.color,
-          size: tx.size, t: Math.round(tx.t * 100) / 100, maxT: tx.maxT,
-        })),
-        runes: this.runes.map((r) => ({
-          _rid: r._rid || (r._rid = `r${this.nextId++}`),
-          x: Math.round(r.x), y: Math.round(r.y), color: r.color, type: r.type, t: Math.round(r.t * 10) / 10,
-        })),
-        mines: this.mines.map((m) => ({
-          _mid: m._mid || (m._mid = `m${this.nextId++}`),
-          x: Math.round(m.x), y: Math.round(m.y),
+          stats: roundStats(h.stats),
         })),
       };
+      if (compact) {
+        base.c = 1;
+        base.enemies = this.enemies.map((e) => {
+          const fl = (e.hitFlash > 0 ? 1 : 0) | (e.stunTimer > 0 ? 2 : 0) | (e.rootTimer > 0 ? 4 : 0) | (e.slowTimer > 0 ? 8 : 0) | (e.armorShred > 0 ? 16 : 0);
+          const defId = e.def ? e.def.id : (e.defId || "");
+          const sg = e.spawnGlow > 0 ? Math.round(e.spawnGlow * 100) / 100 : 0;
+          return sg > 0
+            ? [e.id, defId, Math.round(e.x), Math.round(e.y), Math.round(e.hp), e.maxHp, Math.round(e.facing * 100) / 100, fl, sg]
+            : [e.id, defId, Math.round(e.x), Math.round(e.y), Math.round(e.hp), e.maxHp, Math.round(e.facing * 100) / 100, fl];
+        });
+        base.summons = this.summons.map((s) => [
+          s.id, s.kind, Math.round(s.x), Math.round(s.y), s.r, Math.round(s.hp), s.maxHp,
+          s.color, Math.round(s.facing * 100) / 100, Math.round((s.walkAnim || 0) * 10) / 10, s.hitFlash > 0 ? 1 : 0,
+        ]);
+        base.projectiles = this.projectiles.slice(0, 80).map((p) => [
+          p._pid || (p._pid = `p${this.nextId++}`),
+          Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy),
+          p.r, p.color, p.kind,
+        ]);
+        base.zones = this.zones.map((z) => [
+          z._zid || (z._zid = `z${this.nextId++}`),
+          Math.round(z.x), Math.round(z.y), z.r, z.kind, z.color,
+          Math.round(z.dur * 100) / 100, z.maxDur, z.delay || 0,
+        ]);
+        base.beams = this.beams.slice(0, 36).map((b) => [
+          Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2),
+          b.color, b.w, Math.round(b.t * 100) / 100, b.maxT,
+          (b.bolt ? 1 : 0) | (b.dashBolt ? 2 : 0) | (b.skyBolt ? 4 : 0) | (b.meteorTrail ? 8 : 0),
+          b.seed || 1,
+        ]);
+        base.rings = this.rings.slice(0, 36).map((rg) => [
+          Math.round(rg.x), Math.round(rg.y), Math.round(rg.r), rg.color,
+          Math.round(rg.t * 100) / 100, rg.maxT,
+        ]);
+        base.particles = this.particles.slice(0, 55).map((pt) => [
+          Math.round(pt.x), Math.round(pt.y), Math.round(pt.vx || 0), Math.round(pt.vy || 0),
+          Math.round(pt.r * 10) / 10, pt.color, Math.round(pt.t * 100) / 100, pt.maxT,
+        ]);
+        base.texts = this.texts.slice(-32).map((tx) => [
+          Math.round(tx.x), Math.round(tx.y), tx.text, tx.color, tx.size,
+          Math.round(tx.t * 100) / 100, tx.maxT,
+        ]);
+        base.runes = this.runes.map((r) => [
+          r._rid || (r._rid = `r${this.nextId++}`),
+          Math.round(r.x), Math.round(r.y), r.color, r.type, Math.round(r.t * 10) / 10,
+        ]);
+        base.mines = this.mines.map((m) => [
+          m._mid || (m._mid = `m${this.nextId++}`),
+          Math.round(m.x), Math.round(m.y),
+        ]);
+        return base;
+      }
+      base.enemies = this.enemies.map((e) => ({
+        id: e.id, defId: e.def ? e.def.id : (e.defId || ""), name: e.name, kind: e.kind, boss: e.boss,
+        x: Math.round(e.x), y: Math.round(e.y), r: e.r,
+        hp: Math.round(e.hp), maxHp: e.maxHp,
+        color: e.color, accent: e.accent,
+        facing: Math.round(e.facing * 100) / 100,
+        hitFlash: Math.round((e.hitFlash || 0) * 100) / 100,
+        stunTimer: Math.round((e.stunTimer || 0) * 100) / 100,
+        rootTimer: Math.round((e.rootTimer || 0) * 100) / 100,
+        slowTimer: Math.round((e.slowTimer || 0) * 100) / 100,
+        armorShred: e.armorShred || 0,
+        spawnGlow: Math.round((e.spawnGlow || 0) * 100) / 100,
+      }));
+      base.summons = this.summons.map((s) => ({
+        id: s.id, kind: s.kind, x: Math.round(s.x), y: Math.round(s.y), r: s.r,
+        hp: Math.round(s.hp), maxHp: s.maxHp, color: s.color,
+        facing: Math.round(s.facing * 100) / 100,
+        walkAnim: Math.round((s.walkAnim || 0) * 10) / 10,
+        hitFlash: Math.round((s.hitFlash || 0) * 100) / 100,
+      }));
+      base.projectiles = this.projectiles.slice(0, 95).map((p) => ({
+        _pid: p._pid || (p._pid = `p${this.nextId++}`),
+        x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy),
+        r: p.r, color: p.color, kind: p.kind,
+      }));
+      base.zones = this.zones.map((z) => ({
+        _zid: z._zid || (z._zid = `z${this.nextId++}`),
+        x: Math.round(z.x), y: Math.round(z.y), r: z.r, kind: z.kind, color: z.color,
+        dur: Math.round(z.dur * 100) / 100, maxDur: z.maxDur, delay: z.delay || 0,
+      }));
+      base.beams = this.beams.slice(0, 40).map((b) => ({
+        x1: Math.round(b.x1), y1: Math.round(b.y1), x2: Math.round(b.x2), y2: Math.round(b.y2),
+        color: b.color, w: b.w, t: Math.round(b.t * 100) / 100, maxT: b.maxT,
+        bolt: !!b.bolt, dashBolt: !!b.dashBolt, skyBolt: !!b.skyBolt, meteorTrail: !!b.meteorTrail, seed: b.seed || 1,
+      }));
+      base.rings = this.rings.slice(0, 45).map((rg) => ({
+        x: Math.round(rg.x), y: Math.round(rg.y), r: Math.round(rg.r), color: rg.color,
+        t: Math.round(rg.t * 100) / 100, maxT: rg.maxT,
+      }));
+      base.particles = this.particles.slice(0, 95).map((pt) => ({
+        x: Math.round(pt.x), y: Math.round(pt.y), r: pt.r, color: pt.color,
+        t: Math.round(pt.t * 100) / 100, maxT: pt.maxT,
+      }));
+      base.texts = this.texts.slice(-45).map((tx) => ({
+        x: Math.round(tx.x), y: Math.round(tx.y), text: tx.text, color: tx.color,
+        size: tx.size, t: Math.round(tx.t * 100) / 100, maxT: tx.maxT,
+      }));
+      base.runes = this.runes.map((r) => ({
+        _rid: r._rid || (r._rid = `r${this.nextId++}`),
+        x: Math.round(r.x), y: Math.round(r.y), color: r.color, type: r.type, t: Math.round(r.t * 10) / 10,
+      }));
+      base.mines = this.mines.map((m) => ({
+        _mid: m._mid || (m._mid = `m${this.nextId++}`),
+        x: Math.round(m.x), y: Math.round(m.y),
+      }));
+      return base;
     }
 
     createHero(classId, isAlly, x, y) {

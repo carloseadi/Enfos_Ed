@@ -72,6 +72,10 @@ function encodeWsFrame(payloadBuf, opcode = 0x01) {
   return Buffer.concat([header, payloadBuf]);
 }
 
+function makeWsPacket(obj) {
+  return encodeWsFrame(Buffer.from(JSON.stringify(obj), "utf8"), 0x01);
+}
+
 function attachWsClient(socket, onMessage, onClose) {
   let buf = Buffer.alloc(0);
   let closed = false;
@@ -85,8 +89,13 @@ function attachWsClient(socket, onMessage, onClose) {
     send(obj) {
       if (closed || socket.destroyed) return;
       try {
-        const raw = Buffer.from(JSON.stringify(obj), "utf8");
-        socket.write(encodeWsFrame(raw, 0x01));
+        socket.write(makeWsPacket(obj));
+      } catch (_) {}
+    },
+    sendRaw(frameBuf) {
+      if (closed || socket.destroyed) return;
+      try {
+        socket.write(frameBuf);
       } catch (_) {}
     },
     close() {
@@ -259,7 +268,8 @@ function broadcastRoom(room) {
       talentPts: Object.values(c.talentAlloc || {}).reduce((s, n) => s + (n || 0), 0),
     })),
   };
-  for (const c of room.clients) c.send(payload);
+  const frame = makeWsPacket(payload);
+  for (const c of room.clients) c.sendRaw(frame);
 }
 
 function stopRoomLoop(room) {
@@ -449,9 +459,9 @@ function handleMsg(client, msg) {
         if (dirty) persistUsers();
       }
       if (room.game) {
-        const snap = room.game.getSnapshot();
-        const pkt = { type: "snapshot", snap };
-        for (const c of room.clients) c.send(pkt);
+        const snap = room.game.getSnapshot(true);
+        const frame = makeWsPacket({ type: "snapshot", snap });
+        for (const c of room.clients) c.sendRaw(frame);
       }
     }, TICK_MS);
     return;
@@ -612,6 +622,7 @@ server.on("upgrade", (req, socket) => {
     return;
   }
   const accept = crypto.createHash("sha1").update(key + WS_GUID).digest("base64");
+  socket.setNoDelay(true);
   socket.write(
     "HTTP/1.1 101 Switching Protocols\r\n" +
     "Upgrade: websocket\r\n" +
