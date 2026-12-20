@@ -2394,8 +2394,8 @@ window.ENFOS = window.ENFOS || {};
         this.audio.play(pk === "arrow" ? "arrow" : pk === "bullet" ? "bullet" : "bolt");
         const frostActive = h.buffs.frostArrows;
         this.projectiles.push({
-          x: h.x + Math.cos(h.facing) * 18,
-          y: h.y + Math.sin(h.facing) * 18,
+          x: h.x + Math.cos(h.facing) * 26,
+          y: h.y + Math.sin(h.facing) * 26,
           vx: Math.cos(h.facing) * h.cls.base.projSpeed,
           vy: Math.sin(h.facing) * h.cls.base.projSpeed,
           speed: h.cls.base.projSpeed,

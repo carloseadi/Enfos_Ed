@@ -551,6 +551,8 @@ window.ENFOS = window.ENFOS || {};
     upper.add(orbitGroup);
 
     let extraOrb = null;
+    let bowArrow = null;
+    let offPivot = null;
     if (id === "paladin") {
       // Royal Sapphire Chest Tabard + Golden Eagle Accent!
       add(upper, new THREE.BoxGeometry(0.96, 1.52, 0.96), capeMat, 0, 1.02, 0.2);
@@ -601,7 +603,7 @@ window.ENFOS = window.ENFOS || {};
       const g1 = makeSleekSword(wpPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.1, 1);
       g1.scale.set(1.5, 1.25, 1.25);
       add(g1, new THREE.TorusGeometry(1.15, 0.06, 5, 16, Math.PI * 0.95), edgeMat, 0, 0, 1.95, Math.PI / 2, 0, 0.2, false);
-      const offPivot = new THREE.Group();
+      offPivot = new THREE.Group();
       offPivot.position.set(-0.02, -0.5, 0.45);
       aL.elbow.add(offPivot);
       const g2 = makeSleekSword(offPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.0, 1);
@@ -615,10 +617,14 @@ window.ENFOS = window.ENFOS || {};
       for (const sx of [-1, 1]) add(head, new THREE.ConeGeometry(0.09, 0.58, 6), skin, sx * 0.58, 0.12, -0.02, 0, 0, -sx * 1.15);
       // Quiver
       add(upper, new THREE.CylinderGeometry(0.22, 0.18, 1.65, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
-      // Curved Fantasy Longbow in Left Hand
-      const bow = add(aL.elbow, tube([[0, -1.55, -0.2], [0.22, -0.75, 0.48], [0, 0, 0.62], [0.22, 0.75, 0.48], [0, 1.55, -0.2]], 0.085, 16, 7), wood, -0.2, -0.1, 0.35);
-      add(bow, new THREE.CylinderGeometry(0.02, 0.02, 3.0, 4), new THREE.MeshBasicMaterial({ color: 0xeafff0 }), 0, 0, -0.18, 0, 0, 0, false);
-      add(wpPivot, new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6), matGlow(0x9effb5, 0.7), -0.65, 0.1, 0.85, Math.PI / 2, 0, 0, false);
+      // Curved Fantasy Longbow upright in Left Hand (aligned cleanly when bow arm aims forward!)
+      const bow = add(aL.elbow, tube([[0, -1.55, -0.2], [0.22, -0.75, 0.48], [0, 0, 0.62], [0.22, 0.75, 0.48], [0, 1.55, -0.2]], 0.085, 16, 7), wood, -0.08, -0.42, 0.46, 0.62, 0, 0);
+      add(bow, new THREE.CylinderGeometry(0.022, 0.022, 3.0, 4), new THREE.MeshBasicMaterial({ color: 0xeafff0 }), 0, 0, -0.18, 0, 0, 0, false);
+      bowArrow = new THREE.Group();
+      add(bowArrow, new THREE.CylinderGeometry(0.04, 0.04, 2.35, 6), matGlow(0x9effb5, 0.9), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
+      add(bowArrow, new THREE.ConeGeometry(0.11, 0.36, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.15, Math.PI / 2, 0, 0, false);
+      bowArrow.visible = false;
+      bow.add(bowArrow);
     } else if (id === "sniper") {
       makeAlmondEyes(head, 0xffd252, 0.06, 0.49, 0.21, 0.15);
       // Wide-brimmed sculpted sharpshooter hat
@@ -722,9 +728,13 @@ window.ENFOS = window.ENFOS || {};
       makeAlmondEyes(head, 0x9effb5, 0.06, 0.49);
       add(head, lathePts([[0.58, 0.0], [0.64, 0.24], [0.46, 0.58], [0.06, 0.9]], 12), capeMat, 0, 0.12, -0.08, -0.26);
       add(upper, new THREE.CylinderGeometry(0.24, 0.18, 1.7, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
-      const bow = add(aL.elbow, tube([[0, -1.65, -0.2], [0.24, -0.8, 0.5], [0, 0, 0.66], [0.24, 0.8, 0.5], [0, 1.65, -0.2]], 0.095, 16, 7), wood, -0.2, -0.1, 0.35);
+      const bow = add(aL.elbow, tube([[0, -1.65, -0.2], [0.24, -0.8, 0.5], [0, 0, 0.66], [0.24, 0.8, 0.5], [0, 1.65, -0.2]], 0.095, 16, 7), wood, -0.08, -0.42, 0.46, 0.62, 0, 0);
       add(bow, new THREE.CylinderGeometry(0.025, 0.025, 3.15, 4), new THREE.MeshBasicMaterial({ color: 0xd9ffc2 }), 0, 0, -0.18, 0, 0, 0, false);
-      add(wpPivot, new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), matGlow(0x9effb5, 0.8), -0.65, 0.1, 0.85, Math.PI / 2, 0, 0, false);
+      bowArrow = new THREE.Group();
+      add(bowArrow, new THREE.CylinderGeometry(0.045, 0.045, 2.35, 6), matGlow(0x9effb5, 0.95), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
+      add(bowArrow, new THREE.ConeGeometry(0.12, 0.38, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.15, Math.PI / 2, 0, 0, false);
+      bowArrow.visible = false;
+      bow.add(bowArrow);
     } else if (id === "artillerist") {
       makeAlmondEyes(head, 0xffd166, 0.06, 0.49);
       add(head, lathePts([[0.64, 0.0], [0.66, 0.3], [0.44, 0.6], [0.1, 0.72]], 12), leather, 0, 0.08, 0);
@@ -808,7 +818,7 @@ window.ENFOS = window.ENFOS || {};
       group: g, rig, upper, head,
       legL: legs.legL, kneeL: legs.kneeL, legR: legs.legR, kneeR: legs.kneeR,
       armL: aL.shoulder, elbowL: aL.elbow, armR: aR.shoulder, elbowR: aR.elbow,
-      cape, wpPivot, extraOrb, orbitGroup, bodyMat, shield, spinRing, radRing,
+      cape, wpPivot, offPivot, bowArrow, extraOrb, orbitGroup, bodyMat, shield, spinRing, radRing,
     };
   }
 

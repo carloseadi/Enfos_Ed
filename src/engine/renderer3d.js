@@ -1916,13 +1916,21 @@ window.ENFOS = window.ENFOS || {};
       const rawAtk = h.attackAnim || 0;
       const rawCast = h.castAnim || 0;
       const rawHit = h.hitFlash || 0;
-      if (rawAtk > (obj.prevAtk || 0) + 0.12 || (rawAtk > 0.8 && (obj.atkVis || 0) < 0.25)) obj.atkVis = 1.0;
+      if (rawAtk > (obj.prevAtk || 0) + 0.12 || (rawAtk > 0.8 && (obj.atkVis || 0) < 0.25)) {
+        obj.atkVis = 1.0;
+        obj.atkCombo = obj.atkCombo ? 0 : 1; // Alternate hands for dual-blade/monk/heavy combos!
+      }
       if (rawCast > (obj.prevCast || 0) + 0.12 || (rawCast > 0.8 && (obj.castVis || 0) < 0.25)) obj.castVis = 1.0;
       if (rawHit > (obj.prevHit || 0) + 0.12 || (rawHit > 0.8 && (obj.hitVis || 0) < 0.2)) obj.hitVis = 1.0;
       obj.prevAtk = rawAtk; obj.prevCast = rawCast; obj.prevHit = rawHit;
-      obj.atkVis = Math.max(0, (obj.atkVis || 0) - dt * 2.8);
+      const isBow = h.classId === "archer" || h.classId === "ranger";
+      const isGun = h.classId === "sniper" || h.classId === "artillerist";
+      const isDual = h.classId === "assassin" || h.classId === "monk";
+      const isMelee = h.cls.rangeType === "melee";
+      const isHeavyMelee = isMelee && !isDual;
+      obj.atkVis = Math.max(0, (obj.atkVis || 0) - dt * (isDual ? 3.2 : isBow ? 2.4 : 2.75));
       obj.castVis = Math.max(0, (obj.castVis || 0) - dt * 1.95);
-      obj.hitVis = Math.max(0, (obj.hitVis || 0) - dt * 3.8);
+      obj.hitVis = Math.max(0, (obj.hitVis || 0) - dt * 4.2); // Calm brief flash only — ZERO shaking!
       const atkV = obj.atkVis;
       const castV = obj.castVis;
       const hitV = obj.hitVis;
@@ -1938,14 +1946,13 @@ window.ENFOS = window.ENFOS || {};
         atkSwing = 1.35 * p * p;
       }
       const castArc = castV > 0 ? Math.sin(castV * Math.PI) : 0;
-      const hitShake = hitV > 0 ? Math.sin(hitV * 28) * hitV * 0.22 : 0;
-      const isMelee = h.cls.rangeType === "melee";
       const fxX = WX(h.x), fxZ = WZ(h.y);
       const fCos = Math.cos(obj.facingSm), fSin = Math.sin(obj.facingSm);
+      const weaponY = (isBow || isGun ? 3.95 : 4.15);
 
       obj.group.position.set(fxX, 0, fxZ);
 
-      // Shared dramatic Spell Cast & Attack VFX (works cleanly in BOTH Arte relief & 3D modes!)
+      // Shared dramatic Spell Cast & Attack VFX (aligned at weapon/hand height — NEVER at the legs!)
       if (castV > 0.04) {
         const cCol = h.cls.color || "#80e0ff";
         const castDisc = new THREE.Mesh(
@@ -1964,29 +1971,30 @@ window.ENFOS = window.ENFOS || {};
         // Rising additive spell energy pillar wrapping the hero!
         const pillar = this.takeBeamMesh();
         pillar.material.color.set(h.cls.accent || cCol);
-        pillar.material.opacity = castArc * 0.38;
+        pillar.material.opacity = castArc * 0.34;
         pillar.position.set(fxX, 4.2 * castArc + 1.2, fxZ);
         pillar.scale.set(2.45 * titanScale * (0.75 + (1 - castV) * 0.5), 9.5 * castArc, 2.45 * titanScale * (0.75 + (1 - castV) * 0.5));
         pillar.quaternion.identity();
-        // Blazing hand/staff spell burst projecting forward!
-        this.addGlowSprite(fxX + fCos * 2.4 * titanScale, 4.2 + castArc * 1.4, fxZ + fSin * 2.4 * titanScale, (4.8 + castArc * 3.4) * titanScale, h.cls.accent || 0xffffff, castArc * 0.95);
-        this.addGlowSprite(fxX, 3.6 + castArc * 1.2, fxZ, 6.2 * castArc * titanScale, cCol, castArc * 0.55);
+        // Blazing hand/staff spell burst projecting forward at exact shoulder/staff height!
+        this.addGlowSprite(fxX + fCos * 2.5 * titanScale, 4.2 + castArc * 1.1, fxZ + fSin * 2.5 * titanScale, (4.4 + castArc * 3.2) * titanScale, h.cls.accent || 0xffffff, castArc * 0.92);
+        this.addGlowSprite(fxX, 3.9 + castArc * 1.0, fxZ, 5.8 * castArc * titanScale, cCol, castArc * 0.48);
       }
-      if (!isMelee && atkV > 0.28 && atkV < 0.78) {
-        // Punchy ranged muzzle / bow / staff discharge flare!
-        const shotF = Math.sin(((atkV - 0.28) / 0.5) * Math.PI);
-        const mx = fxX + fCos * 3.0 * titanScale;
-        const mz = fxZ + fSin * 3.0 * titanScale;
-        this.addGlowSprite(mx, 3.8, mz, 3.6 * shotF * titanScale, h.cls.accent || 0xffffff, shotF * 0.92);
+      if (!isMelee && atkV > 0.28 && atkV < 0.72) {
+        // Crisp bow/rifle/staff discharge flare at exact weapon height!
+        const shotF = Math.sin(((atkV - 0.28) / 0.44) * Math.PI);
+        const mx = fxX + fCos * (isGun ? 3.8 : 2.9) * titanScale;
+        const mz = fxZ + fSin * (isGun ? 3.8 : 2.9) * titanScale;
+        this.addGlowSprite(mx, weaponY, mz, (isGun ? 3.8 : isBow ? 2.6 : 3.4) * shotF * titanScale, h.cls.accent || 0xffffff, shotF * 0.9);
         const sRing = this.takeRingMesh();
         sRing.material.color.set(h.cls.accent || 0xffffff);
-        sRing.material.opacity = shotF * 0.72;
-        sRing.position.set(mx, 3.4, mz);
-        sRing.scale.set(0.9 + (1 - shotF) * 1.8, 0.9 + (1 - shotF) * 1.8, 0.9 + (1 - shotF) * 1.8);
+        sRing.material.opacity = shotF * 0.68;
+        sRing.position.set(mx, weaponY, mz);
+        sRing.scale.set(0.75 + (1 - shotF) * 1.6, 0.75 + (1 - shotF) * 1.6, 0.75 + (1 - shotF) * 1.6);
       }
       if (isMelee && atkV > 0.24 && atkV < 0.76) {
         const slF = Math.sin(((atkV - 0.24) / 0.52) * Math.PI);
-        const yaw = Math.atan2(fCos, fSin) - Math.PI * 0.42 + (1 - slF) * 0.25;
+        const swingFlip = obj.atkCombo ? -1 : 1;
+        const yaw = Math.atan2(fCos, fSin) - Math.PI * 0.42 + (1 - slF) * 0.35 * swingFlip;
         const arcGeo = new THREE.TorusGeometry(4.4 * titanScale, 0.36 * slF, 5, 18, Math.PI * 0.86);
         arcGeo.rotateX(Math.PI / 2);
         const arc = new THREE.Mesh(
@@ -1997,7 +2005,7 @@ window.ENFOS = window.ENFOS || {};
           })
         );
         arc.userData.tempGeo = true;
-        arc.position.set(fxX, 2.55, fxZ);
+        arc.position.set(fxX, 3.0, fxZ);
         arc.rotation.y = yaw;
         this.scene.add(arc);
         this.dynamicFx.push(arc);
@@ -2008,11 +2016,11 @@ window.ENFOS = window.ENFOS || {};
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: slF, blending: THREE.AdditiveBlending, depthWrite: false })
         );
         inner.userData.tempGeo = true;
-        inner.position.set(fxX, 2.58, fxZ);
+        inner.position.set(fxX, 3.04, fxZ);
         inner.rotation.y = yaw + 0.08;
         this.scene.add(inner);
         this.dynamicFx.push(inner);
-        this.addGlowSprite(fxX + fCos * 3.8 * titanScale, 2.7, fxZ + fSin * 3.8 * titanScale, 3.2 * slF * titanScale, h.cls.accent || 0xffffff, slF * 0.85);
+        this.addGlowSprite(fxX + fCos * 3.8 * titanScale, 3.1, fxZ + fSin * 3.8 * titanScale, 3.0 * slF * titanScale, h.cls.accent || 0xffffff, slF * 0.85);
       }
 
       // Subtle grounded dust/energy footstep puffs behind moving heroes (pooled sprites, zero GC!)
@@ -2054,24 +2062,22 @@ window.ENFOS = window.ENFOS || {};
         const atkStretch = isMelee ? atkSwing * 0.16 : -Math.max(0, atkSwing) * 0.09;
         const squash = Math.cos(obj.phase * 2) * 0.048 * mb;
 
-        // Lunge strongly forward on melee strike, kick back cleanly on ranged shot!
-        const lungeAmt = isMelee ? atkSwing * 1.95 : -atkSwing * 0.72;
-        const lungeX = lungeAmt * fCos - hitV * 0.48 * fCos;
-        const lungeZ = lungeAmt * fSin - hitV * 0.48 * fSin;
+        // Lunge forward cleanly on melee strike, gentle recoil on ranged shot — ZERO hit shaking/knockback!
+        const lungeAmt = isMelee ? atkSwing * 1.55 : isBow ? -Math.max(0, atkSwing) * 0.22 : -Math.max(0, atkSwing) * 0.42;
+        const lungeX = lungeAmt * fCos;
+        const lungeZ = lungeAmt * fSin;
 
-        // Smooth directional screen-space lean + dramatic attack whip + cast lean-back + hit shudder!
+        // Calm smooth directional lean (zero trembling on hit!)
         const leanVx = U.clamp(obj.vxSm / 250, -1.0, 1.0);
         const leanVy = U.clamp(obj.vySm / 250, -1.0, 1.0);
         obj.leanGroup.position.set(lungeX, hop, lungeZ);
-        obj.leanGroup.rotation.z = -leanVx * 0.17 * mb
-          + Math.sin(t * 1.6 + h.id) * 0.028 * (1 - mb)
-          - atkSwing * fCos * (isMelee ? 0.36 : 0.16)
-          + hitShake;
+        obj.leanGroup.rotation.z = -leanVx * 0.16 * mb
+          + Math.sin(t * 1.6 + h.id) * 0.025 * (1 - mb)
+          - atkSwing * fCos * (isMelee ? 0.32 : isBow ? 0.08 : 0.13);
         obj.pitchGroup.rotation.x = -0.56
-          + leanVy * 0.14 * mb
-          + atkSwing * fSin * (isMelee ? 0.24 : 0.12)
-          - castArc * 0.22
-          + hitV * 0.2;
+          + leanVy * 0.13 * mb
+          + atkSwing * fSin * (isMelee ? 0.22 : 0.08)
+          - castArc * 0.2;
 
         // Expressive squash & stretch on the whole 3D relief cluster!
         if (obj.modelCluster) {
@@ -2157,38 +2163,122 @@ window.ENFOS = window.ENFOS || {};
       obj.rig.scale.setScalar(titanScale);
       obj.rig.rotation.y = h.spinTimer > 0 ? t * 18 : Math.atan2(fCos, fSin);
 
-      // Modern velocity-blended breathing + sprint lean + attack lunge + cast levitation!
-      const breath = Math.sin(t * 2.7 + h.id) * 0.032;
+      // Calm velocity-blended stance (NO hit shaking/jerking on damage!)
+      const breath = Math.sin(t * 2.7 + h.id) * 0.03;
       const walkSwing = Math.sin(obj.phase) * 0.72 * mb;
-      obj.rig.position.y = Math.abs(Math.sin(obj.phase)) * 0.3 * mb + castArc * 0.9;
-      obj.rig.rotation.x = 0.19 * mb + atkSwing * (isMelee ? 0.22 : -0.08) - castArc * 0.18 - hitV * 0.2;
+      obj.rig.position.y = Math.abs(Math.sin(obj.phase)) * 0.3 * mb + castArc * 0.75;
+      obj.rig.rotation.x = 0.16 * mb + (isMelee ? atkSwing * 0.18 : 0) - castArc * 0.14;
 
-      if (obj.upper) {
-        const atkTwist = atkSwing * (isMelee ? -0.88 : -0.24);
-        const runTwist = Math.sin(obj.phase) * 0.15 * mb + Math.sin(t * 1.4) * 0.04 * (1 - mb);
-        obj.upper.rotation.y = atkTwist + runTwist;
-        obj.upper.scale.y = 1 + breath + castArc * 0.06;
+      // Archetype-specific Anatomical Limb Animations for ALL 20 Heroes!
+      const comboSign = obj.atkCombo ? -1 : 1;
+      if (obj.bowArrow) {
+        const drawPhase = isBow && atkV > 0.38;
+        obj.bowArrow.visible = drawPhase;
+        if (drawPhase) {
+          const pull = U.clamp((atkV - 0.38) / 0.62, 0, 1);
+          obj.bowArrow.position.set(0, 0.06, -0.55 * Math.sin(pull * Math.PI * 0.6));
+        }
       }
-      if (obj.head) {
-        obj.head.rotation.x = castArc > 0.05 ? -0.32 * castArc : (-0.14 * mb + Math.sin(t * 1.6) * 0.04 * (1 - mb));
+
+      if (isBow) {
+        // Archer & Ranger: authentic bow stance! Left arm raises bow straight ahead; Right arm pulls bowstring back to cheek!
+        const aimW = atkV > 0 ? 1.0 : U.lerp(0.55, 0.2, mb);
+        const drawPull = atkV > 0.42 ? Math.sin(((1 - (atkV - 0.42) / 0.58)) * Math.PI * 0.5) : 0;
+        const releaseSnap = atkV > 0 && atkV <= 0.42 ? (atkV / 0.42) : 0;
+        if (obj.upper) {
+          obj.upper.rotation.y = U.lerp(0.18, 0.52, aimW) + Math.sin(obj.phase) * 0.08 * mb;
+          obj.upper.scale.y = 1 + breath;
+        }
+        if (obj.head) {
+          obj.head.rotation.y = -U.lerp(0.18, 0.48, aimW);
+          obj.head.rotation.x = castArc > 0.05 ? -0.26 * castArc : -0.05;
+        }
+        if (obj.armL) obj.armL.rotation.set(castArc > 0.05 ? -1.7 * castArc : -U.lerp(0.45, 1.38, aimW), 0.12 * aimW, 0);
+        if (obj.elbowL) obj.elbowL.rotation.set(U.lerp(-0.25, -0.1, aimW), 0, 0);
+        if (obj.armR) {
+          if (castArc > 0.05) obj.armR.rotation.set(-1.75 * castArc, 0, 0);
+          else obj.armR.rotation.set(-U.lerp(0.4, 1.25, aimW) + drawPull * 0.55 - releaseSnap * 0.18, -drawPull * 0.42, drawPull * 0.26);
+        }
+        if (obj.elbowR) obj.elbowR.rotation.set(-0.45 - drawPull * 1.15 + releaseSnap * 0.35, 0, 0);
+        if (obj.wpPivot) obj.wpPivot.rotation.set(0, 0, 0);
+      } else if (isGun) {
+        // Sniper & Artillerist: two-handed braced aim + crisp horizontal/upward recoil kickback!
+        const kick = atkV > 0.25 && atkV < 0.72 ? Math.sin(((atkV - 0.25) / 0.47) * Math.PI) : 0;
+        if (obj.upper) {
+          obj.upper.rotation.y = 0.22 + Math.sin(obj.phase) * 0.06 * mb;
+          obj.upper.rotation.x = -kick * 0.14;
+          obj.upper.scale.y = 1 + breath;
+        }
+        if (obj.head) obj.head.rotation.set(castArc > 0.05 ? -0.24 * castArc : -0.04, -0.2, 0);
+        if (obj.armL) obj.armL.rotation.set(castArc > 0.05 ? -1.65 * castArc : -1.05 - kick * 0.28, 0.35, 0);
+        if (obj.elbowL) obj.elbowL.rotation.set(-0.45, 0, 0);
+        if (obj.armR) obj.armR.rotation.set(castArc > 0.05 ? -1.75 * castArc : -1.18 - kick * 0.38, -0.1, 0);
+        if (obj.elbowR) obj.elbowR.rotation.set(-0.32 - kick * 0.25, 0, 0);
+        if (obj.wpPivot) obj.wpPivot.rotation.set(-kick * 0.28, 0, 0);
+      } else if (isDual) {
+        // Assassin & Monk: fast alternating Left / Right combo strikes!
+        const activeR = obj.atkCombo === 0;
+        if (obj.upper) {
+          obj.upper.rotation.y = atkSwing * 0.72 * comboSign + Math.sin(obj.phase) * 0.16 * mb;
+          obj.upper.rotation.x = 0.1 * mb;
+          obj.upper.scale.y = 1 + breath;
+        }
+        if (obj.head) obj.head.rotation.set(castArc > 0.05 ? -0.26 * castArc : -0.1 * mb, -atkSwing * 0.3 * comboSign, 0);
+        if (obj.armL) {
+          const strikeL = !activeR && atkV > 0 ? atkSwing : 0;
+          obj.armL.rotation.set(castArc > 0.05 ? -1.65 * castArc : (!activeR && atkV > 0 ? -1.45 * Math.max(-0.4, strikeL) : U.lerp(-0.35, -walkSwing * 0.65, mb)), 0, !activeR && atkV > 0 ? strikeL * 0.32 : 0);
+        }
+        if (obj.armR) {
+          const strikeR = activeR && atkV > 0 ? atkSwing : 0;
+          obj.armR.rotation.set(castArc > 0.05 ? -1.8 * castArc : (activeR && atkV > 0 ? -1.45 * Math.max(-0.4, strikeR) : U.lerp(-0.35, walkSwing * 0.65, mb)), 0, activeR && atkV > 0 ? -strikeR * 0.32 : 0);
+        }
+        if (obj.elbowL) obj.elbowL.rotation.set(!activeR && atkV > 0 ? -0.15 : -0.45, 0, 0);
+        if (obj.elbowR) obj.elbowR.rotation.set(activeR && atkV > 0 ? -0.15 : -0.45, 0, 0);
+        if (obj.wpPivot) obj.wpPivot.rotation.set(activeR && atkV > 0 ? atkSwing * 0.78 : 0, 0, 0);
+        if (obj.offPivot) obj.offPivot.rotation.set(!activeR && atkV > 0 ? atkSwing * 0.78 : 0, 0, 0);
+      } else if (isHeavyMelee) {
+        // Paladin, Barbarian, Templar, Viking: overhead cleave/slam + shield brace!
+        if (obj.upper) {
+          obj.upper.rotation.y = atkSwing * -0.78 * comboSign + Math.sin(obj.phase) * 0.14 * mb;
+          obj.upper.rotation.x = 0.05 * mb;
+          obj.upper.scale.y = 1 + breath;
+        }
+        if (obj.head) obj.head.rotation.set(castArc > 0.05 ? -0.3 * castArc : -0.08 * mb, 0, 0);
+        if (obj.armL) obj.armL.rotation.set(castArc > 0.05 ? -1.65 * castArc : U.lerp(-0.52, -0.35 - walkSwing * 0.4, mb), 0.25, 0);
+        if (obj.elbowL) obj.elbowL.rotation.set(-0.55, 0, 0);
+        if (obj.armR) {
+          if (castArc > 0.05) obj.armR.rotation.set(-1.9 * castArc, 0, 0);
+          else if (atkV > 0) obj.armR.rotation.set(-1.15 - atkSwing * 0.72, -atkSwing * 0.38 * comboSign, atkSwing * 0.28 * comboSign);
+          else obj.armR.rotation.set(U.lerp(-0.22, walkSwing * 0.52, mb), 0, 0);
+        }
+        if (obj.elbowR) obj.elbowR.rotation.set(atkV > 0 ? -0.25 : -0.32, 0, 0);
+        if (obj.wpPivot) obj.wpPivot.rotation.set(atkV > 0 ? atkSwing * 0.92 : 0, 0, 0);
+      } else {
+        // All 10 Mages, Druids & Supports: staff held upright, thrusts forward on attack, both arms skyward on cast!
+        const thrust = atkV > 0 ? Math.sin(atkV * Math.PI) : 0;
+        if (obj.upper) {
+          obj.upper.rotation.y = -thrust * 0.36 + Math.sin(obj.phase) * 0.1 * mb;
+          obj.upper.rotation.x = thrust * 0.12;
+          obj.upper.scale.y = 1 + breath + castArc * 0.06;
+        }
+        if (obj.head) obj.head.rotation.set(castArc > 0.05 ? -0.32 * castArc : (-0.08 * mb + Math.sin(t * 1.6) * 0.04 * (1 - mb)), 0, 0);
+        if (obj.armL) obj.armL.rotation.set(castArc > 0.05 ? -1.78 * castArc : U.lerp(-0.24 + breath * 1.6, -walkSwing * 0.48, mb) - thrust * 0.55, 0, castArc * -0.2);
+        if (obj.elbowL) obj.elbowL.rotation.set(U.lerp(-0.32, -0.45, mb), 0, 0);
+        if (obj.armR) {
+          if (castArc > 0.05) obj.armR.rotation.set(-1.95 * castArc, 0, castArc * 0.18);
+          else if (atkV > 0) obj.armR.rotation.set(-0.68 - thrust * 0.92, 0, 0);
+          else obj.armR.rotation.set(U.lerp(-0.38 - breath * 1.4, -0.22 + walkSwing * 0.35, mb), 0, 0);
+        }
+        if (obj.elbowR) obj.elbowR.rotation.set(atkV > 0 ? -0.18 : -0.42, 0, 0);
+        if (obj.wpPivot) obj.wpPivot.rotation.set(thrust * 0.48 + castArc * 0.28, 0, 0);
       }
+
       if (obj.legL) obj.legL.rotation.x = walkSwing;
       if (obj.legR) obj.legR.rotation.x = -walkSwing;
       if (obj.kneeL) obj.kneeL.rotation.x = Math.max(0, -walkSwing * 0.92);
       if (obj.kneeR) obj.kneeR.rotation.x = Math.max(0, walkSwing * 0.92);
 
-      if (obj.armL) {
-        obj.armL.rotation.x = castArc > 0.05 ? -1.65 * castArc : U.lerp(-0.15 + breath * 1.8, -walkSwing * 0.58, mb);
-      }
-      if (obj.armR) {
-        if (castArc > 0.05) obj.armR.rotation.x = -1.85 * castArc;
-        else if (atkV > 0) obj.armR.rotation.x = -atkSwing * (isMelee ? 1.55 : 0.72);
-        else obj.armR.rotation.x = U.lerp(-0.18 - breath * 1.8, walkSwing * 0.58, mb);
-      }
-      if (obj.elbowL) obj.elbowL.rotation.x = U.lerp(-0.18, -0.38, mb);
-      if (obj.elbowR) obj.elbowR.rotation.x = atkV > 0 ? -0.35 * Math.max(0, atkSwing) : -0.22;
-
-      if (obj.cape) obj.cape.rotation.x = U.lerp(0.14, 0.48, mb) + castArc * 0.55 + Math.sin(t * U.lerp(3.2, 9.2, mb)) * U.lerp(0.08, 0.14, mb);
+      if (obj.cape) obj.cape.rotation.x = U.lerp(0.14, 0.48, mb) + castArc * 0.52 + Math.sin(t * U.lerp(3.2, 9.2, mb)) * U.lerp(0.08, 0.14, mb);
       if (obj.extraOrb) {
         obj.extraOrb.rotation.y = t * (2.8 + castArc * 8);
         obj.extraOrb.rotation.x = t * (1.6 + castArc * 5);
@@ -2214,8 +2304,7 @@ window.ENFOS = window.ENFOS || {};
         }
       }
 
-      obj.wpPivot.rotation.x = atkV > 0 ? atkSwing * 0.85 : 0;
-      obj.bodyMat.emissive.setHex(hitV > 0.2 ? 0x666666 : 0x000000);
+      obj.bodyMat.emissive.setHex(hitV > 0.25 ? 0x442020 : 0x000000);
       if (obj.aghRing) {
         obj.aghRing.visible = (h.aghLevel || 0) > 0;
         if (obj.aghRing.visible) {
@@ -2616,7 +2705,12 @@ window.ENFOS = window.ENFOS || {};
     }
 
     updateProjVfx(obj, p, t) {
-      obj.group.position.set(WX(p.x), 2.55, WZ(p.y));
+      const py = (p.kind === "arrow" || p.kind === "lance" || p.kind === "bullet")
+        ? 3.95
+        : (p.kind === "hammer" || p.kind === "frost_axe" || p.kind === "mortar_shell")
+          ? 4.35
+          : 4.15;
+      obj.group.position.set(WX(p.x), py, WZ(p.y));
       const ang = Math.atan2(p.vx, p.vy);
       obj.group.rotation.y = ang;
       if (p.kind === "hammer" || p.kind === "frost_axe") {
