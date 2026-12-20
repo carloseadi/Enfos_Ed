@@ -490,6 +490,8 @@ window.ENFOS = window.ENFOS || {};
           skillLevels: h.skillLevels,
           skillCds: h.skillCds.map((c) => Math.round(c * 10) / 10),
           aghLevel: h.aghLevel || 0,
+          passiveCd: Math.round((h.passiveCd || 0) * 10) / 10,
+          passiveStacks: h.passiveStacks || 0,
           inventory: h.inventory.map((s) => (s ? { id: s.id, lvl: s.lvl || 1, charges: s.charges || 0, cd: Math.round((s.cd || 0) * 10) / 10 } : null)),
           tomes: h.tomes,
           buffs: Object.fromEntries(Object.entries(h.buffs).filter(([, v]) => v && v.dur > 0).map(([k, v]) => [k, { dur: Math.round(v.dur * 10) / 10, label: v.label }])),
@@ -683,6 +685,14 @@ window.ENFOS = window.ENFOS || {};
         aghLevel: 0,
         aghTimer: 6,
         aghAtkCounter: 0,
+        passiveCd: 0,
+        passiveTimer: 5,
+        passiveStacks: 0,
+        passiveCastCount: 0,
+        passiveAtkCount: 0,
+        stillTime: 0,
+        lastPx: x,
+        lastPy: y,
         aiBuyTimer: 8,
       };
       this.recalcStats(h);
@@ -710,7 +720,7 @@ window.ENFOS = window.ENFOS || {};
       let critMult = b.critMult || 1.75;
       let evasion = b.evasion || 0;
       let cleave = b.cleave || 0;
-      let splash = 0, armorShred = 0, onHitSlow = 0;
+      let splash = b.splash || 0, armorShred = 0, onHitSlow = 0;
       let chainChance = 0, chainDmg = 0, burnAura = 0, thorns = 0;
       let ultAmp = 0, ultCdr = 0;
       let dmgMult = 1;
@@ -807,6 +817,33 @@ window.ENFOS = window.ENFOS || {};
       // Dedicated Aghanim Slot Stats & Class-Specific Passive Bonuses (0..3)!
       let rangeBonus = 0;
       let speedMult = 1;
+
+      // Innate Class Passive Static & Stack Bonuses (always active from Lv 1!)
+      if (h.classId === "paladin") { bonusArmor += 5; bonusMr += 0.08; }
+      else if (h.classId === "barbarian") { lifesteal += 0.10; }
+      else if (h.classId === "assassin") { evasion = 1 - (1 - evasion) * 0.90; critChance = 1 - (1 - critChance) * 0.92; }
+      else if (h.classId === "archer") { rangeBonus += 35; }
+      else if (h.classId === "pyromancer") { spellAmp += 0.10; }
+      else if (h.classId === "stormlord") { speedMult *= 1.10; }
+      else if (h.classId === "necromancer" && h.passiveStacks > 0) { intel += h.passiveStacks; spellAmp += h.passiveStacks * 0.015; }
+      else if (h.classId === "druid") { hpRegenPct += 0.012; mpRegen += 4; }
+      else if (h.classId === "bard") { speedMult *= 1.10; bonusAsPct += 10; cdr += 0.05; }
+      else if (h.classId === "templar") { flatDr = Math.min(0.65, flatDr + 0.08); thorns += 18; }
+      else if (h.classId === "viking") {
+        cleave = Math.max(cleave, 0.15); lifesteal += 0.06;
+        const maxRef = (h.stats && h.stats.maxHp) || (b.hp + str * 20);
+        const missPct = Math.max(0, 1 - h.hp / Math.max(1, maxRef));
+        const steps = Math.min(10, Math.floor(missPct / 0.10));
+        if (steps > 0) { dmgMult *= (1 + steps * 0.012); bonusArmor += steps * 0.8; }
+      }
+      else if (h.classId === "monk") { evasion = 1 - (1 - evasion) * 0.90; }
+      else if (h.classId === "artillerist") { splash = Math.min(0.75, splash + 0.15); }
+      else if (h.classId === "warlock_h") { spellLifesteal += 0.12; }
+      else if (h.classId === "geomancer") {
+        bonusArmor += 6; bonusMr += 0.10;
+        if ((h.stillTime || 0) >= 0.6) { dmgMult *= 1.12; hpRegen += 15; }
+      }
+      else if (h.classId === "shaman_h") { spellAmp += 0.08; }
       // Persistent Ancestral Talent Tree Bonuses (per-hero in multiplayer, global in solo!)
       const tb = !h.isAlly ? (h.talentBonus || (!this.isMultiplayer ? this.talentBonus : null)) : null;
       if (tb) {
@@ -918,7 +955,7 @@ window.ENFOS = window.ENFOS || {};
         int: Math.round(intel),
         maxHp, maxMp,
         hpRegen: 1.5 + str * 0.14 + hpRegen + maxHp * hpRegenPct,
-        mpRegen: 1.2 + intel * 0.08 + mpRegen,
+        mpRegen: (1.2 + intel * 0.08 + mpRegen) * (h.classId === "shaman_h" ? 1.10 : 1),
         armor, mr,
         totalDmg: Math.round(totalDmg),
         as: attackSpeed,
@@ -2055,6 +2092,15 @@ window.ENFOS = window.ENFOS || {};
       // Tick cooldowns & buffs
       for (let i = 0; i < 4; i++) h.skillCds[i] = Math.max(0, h.skillCds[i] - dt);
       for (const s of h.inventory) if (s && s.cd > 0) s.cd = Math.max(0, s.cd - dt);
+      if (h.passiveCd > 0) h.passiveCd = Math.max(0, h.passiveCd - dt);
+      if (h.classId === "geomancer") {
+        const moved = Math.hypot(h.x - (h.lastPx !== undefined ? h.lastPx : h.x), h.y - (h.lastPy !== undefined ? h.lastPy : h.y));
+        const prevFort = (h.stillTime || 0) >= 0.6;
+        h.stillTime = moved < 1.5 ? Math.min(5, (h.stillTime || 0) + dt) : 0;
+        h.lastPx = h.x; h.lastPy = h.y;
+        const nowFort = h.stillTime >= 0.6;
+        if (nowFort !== prevFort) this.recalcStats(h);
+      }
       h.attackCd = Math.max(0, h.attackCd - dt);
       h.attackAnim = Math.max(0, h.attackAnim - dt * 5);
       h.castAnim = Math.max(0, h.castAnim - dt * 4);
@@ -2090,6 +2136,7 @@ window.ENFOS = window.ENFOS || {};
         bf.dur -= dt;
         if (bf.dur <= 0) {
           delete h.buffs[k];
+          if (k === "bloodBoil" || k === "elfFocus") h.passiveStacks = 0;
           buffsChanged = true;
         }
       }
@@ -2190,6 +2237,37 @@ window.ENFOS = window.ENFOS || {};
               this.damageEnemy(e, sdps * 0.5, "magic", h, false, true);
             }
           }
+        }
+        // Innate Class Passive Ally Auras (Bard 360px, Templar 320px — respects teams in PvP!)
+        if (h.classId === "bard") {
+          for (const hh of this.getAllHeroes()) {
+            if (hh === h || !hh.alive || !this.sameTeam(h, hh)) continue;
+            if (U.dist(h.x, h.y, hh.x, hh.y) <= 360) {
+              const had = !!hh.buffs.bardAura;
+              hh.buffs.bardAura = { dur: 1.1, msBonus: 1.10, asPct: 10, cdr: 0.05 };
+              if (!had) this.recalcStats(hh);
+            }
+          }
+        } else if (h.classId === "templar") {
+          for (const hh of this.getAllHeroes()) {
+            if (hh === h || !hh.alive || !this.sameTeam(h, hh)) continue;
+            if (U.dist(h.x, h.y, hh.x, hh.y) <= 320) {
+              const had = !!hh.buffs.templarAura;
+              hh.buffs.templarAura = { dur: 1.1, armBonus: 5 };
+              if (!had) this.recalcStats(hh);
+            }
+          }
+        }
+      }
+
+      // Innate Cleric Passive: Aura da Compaixão (every 5s!)
+      if (h.classId === "cleric") {
+        h.passiveTimer = (h.passiveTimer !== undefined ? h.passiveTimer : 5) - dt;
+        if (h.passiveTimer <= 0) {
+          h.passiveTimer = 5;
+          this.healTeam(h, 30 + h.stats.int * 0.8, false, 440);
+          this.restoreTeamManaCd(h, 12, 0, false, 440);
+          this.spawnRing(h.x, h.y, 180, "#ffe999", 0.48);
         }
       }
 
@@ -2599,6 +2677,47 @@ window.ENFOS = window.ENFOS || {};
           }
         }
       }
+      // Innate Class Passive On-Hit Triggers!
+      if (h.classId === "archer") {
+        const stacks = Math.min(10, (h.buffs.elfFocus ? (h.passiveStacks || 0) : 0) + 1);
+        h.passiveStacks = stacks;
+        h.buffs.elfFocus = { dur: 4, asPct: stacks * 4, label: `Foco ×${stacks}` };
+        this.recalcStats(h);
+      } else if (h.classId === "pyromancer" && !target.cls && target.dots) {
+        const bDps = 12 + h.stats.int * 0.4;
+        const ex = target.dots.find((d) => d.passiveBurn);
+        if (ex) { ex.dps = Math.max(ex.dps, bDps); ex.timer = 3; ex.owner = h; }
+        else target.dots.push({ dps: bDps, timer: 3, type: "burn", owner: h, passiveBurn: true });
+      } else if (h.classId === "cryomancer" && !target.cls) {
+        this.applySlow(target, 0.25, 2.5);
+      } else if (h.classId === "ranger" && !target.cls) {
+        target.allVuln = Math.max(target.allVuln || 0, 0.10);
+        target.allVulnTimer = Math.max(target.allVulnTimer || 0, 4.0);
+      } else if (h.classId === "monk") {
+        for (let sIdx = 0; sIdx < 4; sIdx++) h.skillCds[sIdx] = Math.max(0, h.skillCds[sIdx] - 0.15);
+        h.passiveAtkCount = (h.passiveAtkCount || 0) + 1;
+        h.passiveStacks = h.passiveAtkCount % 5;
+        if (h.passiveAtkCount % 5 === 0) {
+          this.spawnRing(target.x, target.y, 120, "#ffc266", 0.34);
+          for (const e of this.targetsFor(h)) {
+            if (U.dist(target.x, target.y, e.x, e.y) <= 120 + e.r) {
+              this.damageEnemy(e, h.stats.totalDmg * 0.45, "fine", h, true, true);
+            }
+          }
+        }
+      } else if (h.classId === "artillerist") {
+        h.passiveAtkCount = (h.passiveAtkCount || 0) + 1;
+        h.passiveStacks = h.passiveAtkCount % 3;
+        if (h.passiveAtkCount % 3 === 0) {
+          this.spawnRing(target.x, target.y, 110, "#ffaa44", 0.32);
+          this.spawnBurst(target.x, target.y, "#ffd27a", 10, 120);
+          for (const e of this.targetsFor(h)) {
+            if (U.dist(target.x, target.y, e.x, e.y) <= 110 + e.r) {
+              this.damageEnemy(e, dealt * 0.45, "magic", h, false, true);
+            }
+          }
+        }
+      }
       // Dedicated Aghanim On-Hit Class Passives!
       const agh = h.aghLevel || 0;
       if (agh >= 1) {
@@ -2729,6 +2848,23 @@ window.ENFOS = window.ENFOS || {};
       const _origEnemies = this.enemies;
       if (this.isPvp()) this.enemies = this.targetsFor(h);
       try {
+      // Innate Class Passive On-Cast Triggers (Stormlord every 3 casts, Shaman every 4 casts!)
+      if (h.classId === "stormlord") {
+        h.passiveCastCount = (h.passiveCastCount || 0) + 1;
+        h.passiveStacks = h.passiveCastCount % 3;
+        if (h.passiveCastCount % 3 === 0) {
+          const tgt = this.findNearestEnemy(h.x, h.y, 580);
+          if (tgt) this.castChainLightning(h, tgt, 4, 85 + h.stats.int * 1.4, "#8cf0ff");
+        }
+      } else if (h.classId === "shaman_h") {
+        h.passiveCastCount = (h.passiveCastCount || 0) + 1;
+        h.passiveStacks = h.passiveCastCount % 4;
+        if (h.passiveCastCount % 4 === 0) {
+          this.restoreTeamManaCd(h, 0, 1.0, false, 520);
+          this.healTeam(h, 40 + h.stats.int * 0.9, false, 520);
+          this.spawnRing(h.x, h.y, 190, "#6ef5e8", 0.48);
+        }
+      }
       const key = `${h.classId}_${ab.slot}`;
       switch (key) {
         // ---- PALADIN ----
@@ -3559,9 +3695,12 @@ window.ENFOS = window.ENFOS || {};
     spawnSummon(kind, owner, x, y, hp, dmg, dur) {
       if (this.summons.length >= 12) this.summons.shift();
       const ownerTb = (owner && !owner.isAlly) ? (owner.talentBonus || (!this.isMultiplayer ? this.talentBonus : null)) : null;
+      const classHpMult = owner && owner.classId === "druid" ? 1.20 : owner && owner.classId === "ranger" ? 1.25 : 1;
+      const classDmgMult = owner && owner.classId === "druid" ? 1.15 : owner && owner.classId === "ranger" ? 1.20 : 1;
+      const classSpdMult = owner && owner.classId === "ranger" ? 1.20 : 1;
       const sMult = 1 + ((ownerTb && ownerTb.summonMult) || 0);
-      const effHp = Math.round(hp * sMult);
-      const effDmg = Math.round(dmg * sMult);
+      const effHp = Math.round(hp * sMult * classHpMult);
+      const effDmg = Math.round(dmg * sMult * classDmgMult);
       const pos = this.clampToArena(x, y);
       this.summons.push({
         id: this.nextId++,
@@ -3570,7 +3709,7 @@ window.ENFOS = window.ENFOS || {};
         r: kind === "infernal" ? 28 : kind === "treant" ? 19 : kind === "spirit_wolf" ? 16 : 14,
         hp: effHp, maxHp: effHp, dmg: effDmg,
         as: kind === "infernal" ? 0.95 : kind === "treant" ? 0.8 : kind === "spirit_wolf" ? 1.35 : 1.15,
-        speed: kind === "infernal" ? 190 : kind === "spirit_wolf" ? 285 : 210,
+        speed: Math.round((kind === "infernal" ? 190 : kind === "spirit_wolf" ? 285 : 210) * classSpdMult),
         range: kind === "infernal" ? 72 : 52,
         attackCd: 0.2,
         life: dur, maxLife: dur,
@@ -3895,7 +4034,26 @@ window.ENFOS = window.ENFOS || {};
         if (owner && owner.classId === "pyromancer" && (owner.aghLevel || 0) >= 2 && e.dots.some((d) => d.type === "burn")) dmg *= 1.2;
       }
       if (e.allVuln > 0) dmg *= (1 + e.allVuln);
+      if (owner && owner.classId === "cryomancer" && (e.slowTimer > 0 || e.stunTimer > 0 || e.rootTimer > 0)) dmg *= 1.18;
       if (owner && owner.classId === "cryomancer" && (owner.aghLevel || 0) >= 2 && (e.slowTimer > 0 || e.stunTimer > 0)) dmg *= 1.25;
+      // Innate Sniper (distance + boss), Assassin (<50% HP execute), Pyromancer burn & Warlock shred!
+      if (owner && owner.classId === "sniper" && canCrit && !quiet) {
+        const d = U.dist(owner.x, owner.y, e.x, e.y);
+        dmg *= (1 + Math.min(0.35, Math.max(0, d / 380) * 0.35) + (e.boss ? 0.20 : 0));
+      } else if (owner && owner.classId === "assassin" && canCrit && e.hp / e.maxHp < 0.5) {
+        dmg *= 1.20;
+      }
+      if (!quiet && owner && owner.classId === "pyromancer" && e.dots) {
+        const bDps = 12 + owner.stats.int * 0.4;
+        const ex = e.dots.find((d) => d.passiveBurn);
+        if (ex) { ex.dps = Math.max(ex.dps, bDps); ex.timer = 3; ex.owner = owner; }
+        else e.dots.push({ dps: bDps, timer: 3, type: "burn", owner, passiveBurn: true });
+      } else if (!quiet && owner && owner.classId === "warlock_h") {
+        e.armorShred = Math.max(e.armorShred || 0, 3);
+        e.armorShredTimer = Math.max(e.armorShredTimer || 0, 4);
+        e.magicVuln = Math.max(e.magicVuln || 0, 0.08);
+        e.magicVulnTimer = Math.max(e.magicVulnTimer || 0, 4);
+      }
 
       dmg = Math.max(1, Math.round(dmg));
       e.hp -= dmg;
@@ -3949,6 +4107,19 @@ window.ENFOS = window.ENFOS || {};
       if (e.boss) {
         this.shake = Math.max(this.shake, 14);
         this.spawnRune(e.x, e.y);
+      }
+      // Innate On-Kill Class Passives (Barbarian Sangue Fervente, Necromancer Colheita de Almas)!
+      if (kHero && kHero.classId === "barbarian" && kHero.alive) {
+        const stacks = Math.min(12, (kHero.buffs.bloodBoil ? (kHero.passiveStacks || 0) : 0) + 1);
+        kHero.passiveStacks = stacks;
+        kHero.buffs.bloodBoil = { dur: 6, dmgMult: 1 + stacks * 0.015, asPct: stacks * 2, label: `Sangue ×${stacks}` };
+        this.recalcStats(kHero);
+      } else if (kHero && kHero.classId === "necromancer" && kHero.alive) {
+        this.healHero(kHero, kHero.stats.maxHp * 0.02, false);
+        kHero.mp = Math.min(kHero.stats.maxMp, kHero.mp + kHero.stats.maxMp * 0.025);
+        const prev = kHero.passiveStacks || 0;
+        kHero.passiveStacks = Math.min(15, prev + 1);
+        if (kHero.passiveStacks !== prev) this.recalcStats(kHero);
       }
       // Dedicated Aghanim On-Kill Passives!
       const h = killer && killer.cls ? killer : this.hero;
@@ -4062,9 +4233,25 @@ window.ENFOS = window.ENFOS || {};
       h.hitFlash = 1;
       if (dmg > 0) this.addText(h.x + U.rand(-8, 8), h.y - 24, `-${dmg}`, "#ff707a", 13);
 
+      // Innate Paladin Passive: Fé Inabalável (auto shield + heal below 40% HP, 18s CD!)
+      if (h.hp > 0 && h.classId === "paladin" && (h.passiveCd || 0) <= 0 && h.hp / h.stats.maxHp <= 0.40) {
+        h.passiveCd = 18;
+        const shAmt = Math.round(h.stats.maxHp * 0.25);
+        h.shield = Math.max(h.shield || 0, shAmt);
+        h.shieldTimer = Math.max(h.shieldTimer || 0, 5);
+        this.healHero(h, h.stats.maxHp * 0.10, true);
+        this.spawnRing(h.x, h.y, 130, "#ffe478", 0.5);
+        this.addText(h.x, h.y - 46, "FÉ INABALÁVEL!", "#ffe87a", 15);
+        this.audio.play("holy");
+      }
+
       if (h.hp <= 0) {
         h.hp = 0;
         h.alive = false;
+        if (h.classId === "necromancer" && h.passiveStacks > 0) {
+          h.passiveStacks = Math.floor(h.passiveStacks * 0.5);
+          this.recalcStats(h);
+        }
         this.spawnBurst(h.x, h.y, "#ff596c", 28, 160);
         this.addText(h.x, h.y - 30, "MORREU!", "#ff596c", 20);
         this.audio.play("life_lost");
@@ -4104,10 +4291,10 @@ window.ENFOS = window.ENFOS || {};
       }
     }
 
-    healHero(h, amt, showText = true) {
+    healHero(h, amt, showText = true, fromClericBoost = false) {
       if (!h || !h.alive) return;
       const tb = !h.isAlly ? (h.talentBonus || (!this.isMultiplayer ? this.talentBonus : null)) : null;
-      const hm = tb ? (1 + (tb.healMult || 0)) : 1;
+      const hm = (tb ? (1 + (tb.healMult || 0)) : 1) * (!fromClericBoost && h.classId === "cleric" ? 1.20 : 1);
       const before = h.hp;
       h.hp = Math.min(h.stats.maxHp, h.hp + amt * hm);
       const gain = Math.round(h.hp - before);
@@ -4116,15 +4303,17 @@ window.ENFOS = window.ENFOS || {};
 
     // Team-wide Support Helpers (Cleric, Bard, Templar, Shaman, multiplayer co-op + AI ally + summons)
     healTeam(owner, amt, showText = true, range = Infinity) {
+      const cMult = owner && owner.classId === "cleric" ? 1.20 : 1;
+      const effAmt = amt * cMult;
       for (const hh of this.getAllHeroes()) {
         if (!hh.alive || !this.sameTeam(owner, hh)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, hh.x, hh.y) > range) continue;
-        this.healHero(hh, amt, showText);
+        this.healHero(hh, effAmt, showText, cMult > 1);
       }
       for (const s of this.summons) {
         if (!this.sameTeam(owner, s.owner)) continue;
         if (range < Infinity && U.dist(owner.x, owner.y, s.x, s.y) > range) continue;
-        s.hp = Math.min(s.maxHp, s.hp + amt * 0.75);
+        s.hp = Math.min(s.maxHp, s.hp + effAmt * 0.75);
       }
     }
 

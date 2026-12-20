@@ -18,6 +18,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#b88924",
       weapon: "hammer",
       portrait: "paladin",
+      passive: {
+        name: "Fé Inabalável", icon: "pal_w", color: "#ffe478",
+        desc: "+5 Armadura e +8% Resistência Mágica. Ao cair abaixo de 40% HP, recebe escudo sagrado de 25% HP máx (5s) e cura 10% HP (Recarga: 18s).",
+      },
       lore: "Protetor inabalável do Santuário. Combina armadura pesada, escudos solares e golpes que atordoam e purificam hordas inteiras.",
       base: {
         str: 24, agi: 12, int: 16,
@@ -80,6 +84,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#6e1c14",
       weapon: "axe",
       portrait: "barbarian",
+      passive: {
+        name: "Sangue Fervente", icon: "bar_w", color: "#ff7855",
+        desc: "+10% Roubo de Vida permanente. Cada abate concede +1.5% Dano e +2% Vel. de Ataque por 6s (até 12× = +18% Dano, +24% Vel.Atq).",
+      },
       lore: "Imparável em meio às hordas. Seus golpes amplos rasgam grupos inteiros de monstros enquanto sua fúria transforma sangue em força.",
       base: {
         str: 26, agi: 14, int: 10,
@@ -142,6 +150,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#2d1a4d",
       weapon: "daggers",
       portrait: "assassin",
+      passive: {
+        name: "Instinto Sombrio", icon: "ass_e", color: "#c99bff",
+        desc: "+10% Esquiva e +8% Chance de Crítico permanentes. Golpes causam +20% de dano em alvos abaixo de 50% HP.",
+      },
       lore: "Mestre do golpe letal. Começa frágil, mas quando combina Agilidade e itens de crítico, oblitera chefes com números gigantescos.",
       base: {
         str: 16, agi: 26, int: 12,
@@ -205,6 +217,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#1b5e34",
       weapon: "bow",
       portrait: "archer",
+      passive: {
+        name: "Foco Élfico", icon: "arc_q", color: "#6ef09a",
+        desc: "+35 Alcance. Ataques básicos consecutivos acumulam +4% Vel. de Ataque por 4s (até 10× = +40% Vel.Atq).",
+      },
       lore: "Veloz e mortal à distância. Atravessa hordas com rajadas de flechas perfurantes e congela inimigos para nunca ser alcançada.",
       base: {
         str: 15, agi: 24, int: 14,
@@ -268,6 +284,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#544123",
       weapon: "rifle",
       portrait: "sniper",
+      passive: {
+        name: "Tiro de Precisão", icon: "sni_e", color: "#ffd875",
+        desc: "Ataques básicos causam mais dano quanto maior a distância do alvo (até +35% em 380+ px) e +20% extra contra Chefes.",
+      },
       lore: "O maior alcance do campo de batalha. Destrói monstros antes mesmo de se aproximarem com tiros precisos, minas e um disparo perfurante devastador.",
       base: {
         str: 14, agi: 23, int: 14,
@@ -331,6 +351,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#7a1f09",
       weapon: "staff",
       portrait: "pyromancer",
+      passive: {
+        name: "Brasa Eterna", icon: "pyr_q", color: "#ff8c42",
+        desc: "+10% Amp. Mágico. Ataques básicos e habilidades aplicam queimadura contínua (12 + 0.4×INT/s por 3s).",
+      },
       lore: "Especialista em aniquilação térmica. Transforma ondas inteiras em cinzas com bolas de fogo, pilares de magma e meteoros apocalípticos.",
       base: {
         str: 13, agi: 12, int: 27,
@@ -393,6 +417,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#14496b",
       weapon: "staff",
       portrait: "cryomancer",
+      passive: {
+        name: "Toque Gélido", icon: "cry_q", color: "#78dcff",
+        desc: "Ataques básicos aplicam 25% de lentidão (2.5s). Contra alvos lentos, congelados ou enraizados, causa +18% de dano.",
+      },
       lore: "Domina o campo através do frio absoluto. Congela enxames inteiros e amplia o dano recebido por todos os monstros paralisados.",
       base: {
         str: 14, agi: 13, int: 26,
@@ -455,6 +483,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#1f2e6e",
       weapon: "staff",
       portrait: "stormlord",
+      passive: {
+        name: "Condutividade", icon: "sto_q", color: "#80bfff",
+        desc: "+10% Vel. Movimento. A cada 3 habilidades conjuradas dispara um Raio em Cadeia gratuito (4 saltos, 85 + 1.4×INT dano mágico).",
+      },
       lore: "Veloz como um relâmpago. Seus raios saltam de inimigo em inimigo varrendo enxames gigantes e fulminando o mapa inteiro com sua Ultimate.",
       base: {
         str: 13, agi: 16, int: 25,
@@ -517,6 +549,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#143028",
       weapon: "staff",
       portrait: "necromancer",
+      passive: {
+        name: "Colheita de Almas", icon: "nec_q", color: "#5ef2aa",
+        desc: "Abates restauram 2% HP e 2.5% MP máx e acumulam Almas (até 15×: +1 INT e +1.5% Amp. Mág./alma; perde metade ao morrer).",
+      },
       lore: "Comanda um exército de mortos-vivos para segurar a horda enquanto corrói armaduras, rouba vida e invoca um Titã Infernal.",
       base: {
         str: 16, agi: 12, int: 25,
@@ -579,6 +615,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#264d21",
       weapon: "staff",
       portrait: "druid",
+      passive: {
+        name: "Regeneração Silvestre", icon: "dru_e", color: "#78e878",
+        desc: "Regenera +1.2% HP máx/s e +4 MP/s naturalmente. Suas invocações recebem +20% HP e +15% Dano.",
+      },
       lore: "Equilíbrio vivo entre ataque e defesa. Enreda hordas em raízes espinhosas, invoca Entes resistentes e cura aliados enquanto devasta inimigos.",
       base: {
         str: 18, agi: 14, int: 23,
@@ -642,6 +682,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#806626",
       weapon: "staff",
       portrait: "cleric",
+      passive: {
+        name: "Aura da Compaixão", icon: "clr_q", color: "#ffe999",
+        desc: "Suas curas são +20% mais fortes. A cada 5s pulsa energia restaurando 30 + 0.8×INT HP e 12 MP no time aliado próximo.",
+      },
       lore: "Pilar espiritual da equipe. Cura todos os aliados em escala global, ergue escudos sagrados, restaura mana e reduz recargas para manter o time imortal.",
       base: {
         str: 16, agi: 12, int: 26,
@@ -704,6 +748,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#631e53",
       weapon: "staff",
       portrait: "bard",
+      passive: {
+        name: "Melodia de Batalha", icon: "brd_w", color: "#ff99e6",
+        desc: "Aura musical (360 px): +10% Vel. Movimento, +10% Vel. Ataque e +5% Redução de Recarga para você e aliados próximos.",
+      },
       lore: "Transforma a batalha em sinfonia. Multiplica a velocidade de ataque, dano e recarga de todo o grupo enquanto desacelera e expõe as hordas.",
       base: {
         str: 15, agi: 16, int: 24,
@@ -767,6 +815,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#263b5e",
       weapon: "hammer",
       portrait: "templar",
+      passive: {
+        name: "Muralha Sagrada", icon: "tmp_e", color: "#99c8ff",
+        desc: "-8% dano recebido e +18 de Espinhos. Aliados próximos (320 px) recebem +5 Armadura.",
+      },
       lore: "Cavaleiro-muralha devoto à aurora. Absorve punição massiva com seu escudo celestial e consagra o campo contra hordas implacáveis.",
       base: {
         str: 25, agi: 12, int: 15,
@@ -829,6 +881,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#213f52",
       weapon: "axe",
       portrait: "viking",
+      passive: {
+        name: "Sangue de Ferro", icon: "vik_w", color: "#80d8ff",
+        desc: "+15% Cleave e +6% Roubo de Vida. Ganha +1.2% Dano e +0.8 Armadura para cada 10% de HP perdido (até +12% Dano / +8 Arm).",
+      },
       lore: "Guerreiro implacável dos fiordes gelados. Mistura força bruta com nevascas nórdicas para retalhar e congelar enxames inteiros.",
       base: {
         str: 25, agi: 15, int: 12,
@@ -891,6 +947,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#6e3812",
       weapon: "daggers",
       portrait: "monk",
+      passive: {
+        name: "Fluxo Chi", icon: "mnk_w", color: "#ffc266",
+        desc: "+10% Esquiva. Cada ataque básico reduz 0.15s das recargas e todo 5º golpe solta corte solar em área (45% ATQ).",
+      },
       lore: "Artista marcial ágil como o vento. Acumula esquiva altíssima e desfere sequências fulminantes de golpes solares críticos.",
       base: {
         str: 18, agi: 25, int: 13,
@@ -954,6 +1014,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#24472c",
       weapon: "bow",
       portrait: "ranger",
+      passive: {
+        name: "Olho da Selva", icon: "rng_e", color: "#85f0a0",
+        desc: "Ataques marcam a presa por 4s (+10% dano recebido de todas as fontes). Lobos invocados ganham +25% HP e +20% Dano/Mov.",
+      },
       lore: "Sobrevivente nato da selva. Combina disparos precisos com armadilhas de espinhos e uma alcateia de lobos espirituais.",
       base: {
         str: 17, agi: 23, int: 14,
@@ -1017,6 +1081,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#522b18",
       weapon: "rifle",
       portrait: "artillerist",
+      passive: {
+        name: "Carga Concentrada", icon: "art_q", color: "#ffb366",
+        desc: "+15% Splash nos ataques básicos. Todo 3º disparo explode em área (110 px) causando +45% de dano mágico.",
+      },
       lore: "Especialista em demolição de hordas. Varre grandes agrupamentos com morteiros, clusters de minas e barragens orbitais.",
       base: {
         str: 16, agi: 22, int: 15,
@@ -1079,6 +1147,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#421132",
       weapon: "staff",
       portrait: "warlock_h",
+      passive: {
+        name: "Dreno Caótico", icon: "wlk_e", color: "#ff7ac4",
+        desc: "+12% Roubo de Vida Mágico. Inimigos atingidos por habilidades sofrem -3 Armadura e +8% Vuln. Mágica por 4s.",
+      },
       lore: "Canaliza chamas do caos e pactos proibidos. Corrói resistências, drena vida de grupos e invoca demônios infernais.",
       base: {
         str: 15, agi: 12, int: 26,
@@ -1141,6 +1213,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#4f3e24",
       weapon: "staff",
       portrait: "geomancer",
+      passive: {
+        name: "Pele de Rocha", icon: "geo_e", color: "#e6c991",
+        desc: "+6 Armadura e +10% RM. Ao ficar parado por 0.6s, fortalece-se com +12% Dano e +15 HP/s extras.",
+      },
       lore: "Mago blindado das profundezas. Esmaga hordas com estacas de pedra, fissuras que prendem tudo e pele de granito impenetrável.",
       base: {
         str: 21, agi: 12, int: 23,
@@ -1203,6 +1279,10 @@ window.ENFOS = window.ENFOS || {};
       capeColor: "#164245",
       weapon: "staff",
       portrait: "shaman_h",
+      passive: {
+        name: "Vínculo Espiritual", icon: "shm_w", color: "#6ef5e8",
+        desc: "+8% Amp. Mágico e +10% Regen MP. A cada 4 habilidades conjuradas reduz 1.0s das recargas e cura o time próximo (40 + 0.9×INT).",
+      },
       lore: "Híbrido entre tempestade e auxílio espiritual. Combina raios em cadeia, espíritos protetores e curas elétricas para todo o time.",
       base: {
         str: 16, agi: 14, int: 25,

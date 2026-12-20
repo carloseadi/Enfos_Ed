@@ -271,7 +271,7 @@ window.ENFOS = window.ENFOS || {};
         this.game.hero = {
           id: -1, cls, classId: cls.id, x: 700, y: spawnY, r: 20, facing: -Math.PI / 2,
           level: 1, xp: 0, xpNext: 100, hp: 100, mp: 100, shield: 0, gold: 0, alive: true,
-          walkAnim: 0, attackAnim: 0, castAnim: 0, hitFlash: 0, spinTimer: 0, aghLevel: 0, fusionTokens: 0,
+          walkAnim: 0, attackAnim: 0, castAnim: 0, hitFlash: 0, spinTimer: 0, aghLevel: 0, passiveCd: 0, passiveStacks: 0, fusionTokens: 0,
           skillLevels: [1, 0, 0, 0], skillCds: [0, 0, 0, 0], skillPoints: 0,
           inventory: [null, null, null, null, null, null], tomes: { str: 0, agi: 0, int: 0, dmg: 0 }, buffs: {},
           stats: { maxHp: 100, maxMp: 100, hpRegen: 0, mpRegen: 0, totalDmg: 0, armor: 0, as: 1, mr: 0, critChance: 0, spellAmp: 0, burnAura: 0, str: 10, agi: 10, int: 10 },
@@ -698,6 +698,21 @@ window.ENFOS = window.ENFOS || {};
           <div class="hd-stat"><span class="k">ALCANCE</span><span class="v">${b.range}</span></div>
         </div>
         <div class="hd-skills-list">
+          ${c.passive ? `
+            <div class="hd-skill passive" style="--pcol:${c.passive.color || "#5ef2c8"}">
+              <div class="hd-skill-ico">${ICONS[c.passive.icon] || ""}</div>
+              <div>
+                <div class="hd-skill-title">
+                  <kbd>P</kbd> ${c.passive.name}
+                  <span class="passive-pill">PASSIVA</span>
+                </div>
+                <div class="hd-skill-desc">${c.passive.desc}</div>
+                <div class="hd-skill-meta">
+                  <span style="color:${c.passive.color || "#78f5c8"}">Sempre ativa desde o Nível 1</span>
+                </div>
+              </div>
+            </div>
+          ` : ""}
           ${c.abilities.map((ab) => {
             const v = ab.vals(1, previewStats);
             return `
@@ -724,7 +739,19 @@ window.ENFOS = window.ENFOS || {};
     // ==================== IN-GAME HUD ====================
     buildSkillsRow() {
       const h = this.game.hero;
-      this.el.skillsRow.innerHTML = h.cls.abilities.map((ab, idx) => `
+      const p = h.cls.passive;
+      const passiveHtml = p ? `
+        <div class="skill-slot passive-slot" data-passive-slot="1" style="--pcol:${p.color || "#5ef2c8"}">
+          <div class="skill-btn passive-btn" data-passive="1">
+            <div class="skill-art">${ICONS[p.icon] || ""}</div>
+            <span class="skill-key passive-key">P</span>
+            <span class="skill-passive-badge" id="spas-badge">∞</span>
+            <div class="skill-cd-overlay hidden" id="spas-cd"></div>
+          </div>
+          <div class="passive-caption">PASSIVA</div>
+        </div>
+      ` : "";
+      this.el.skillsRow.innerHTML = passiveHtml + h.cls.abilities.map((ab, idx) => `
         <div class="skill-slot" data-slot="${idx}">
           <button class="skill-lvl-btn hidden" data-up="${idx}" title="Subir nível da habilidade">+</button>
           <button class="skill-btn ${ab.ultimate ? "ultimate" : ""}" data-cast="${idx}">
@@ -760,6 +787,11 @@ window.ENFOS = window.ENFOS || {};
         btn.addEventListener("mouseenter", (e) => this.showSkillTooltip(idx, e));
         btn.addEventListener("mouseleave", () => this.hideTooltip());
       });
+      const pasBtn = this.el.skillsRow.querySelector("[data-passive]");
+      if (pasBtn) {
+        pasBtn.addEventListener("mouseenter", (e) => this.showPassiveTooltip(e));
+        pasBtn.addEventListener("mouseleave", () => this.hideTooltip());
+      }
     }
 
     sync(force = false) {
@@ -906,6 +938,27 @@ window.ENFOS = window.ENFOS || {};
       this.el.spCount.textContent = h.skillPoints;
       const buffHtml = Object.values(h.buffs).filter((b) => b.label).map((b) => `<span class="buff-chip">${b.label} ${Math.ceil(b.dur)}s</span>`).join("");
       if (this.el.hudBuffs.innerHTML !== buffHtml) this.el.hudBuffs.innerHTML = buffHtml;
+
+      // Innate Passive slot live badge / CD
+      const pBadge = document.getElementById("spas-badge");
+      const pCd = document.getElementById("spas-cd");
+      if (pBadge && pCd && h.cls.passive) {
+        const cdVal = h.passiveCd || 0;
+        if (cdVal > 0.05) {
+          pCd.classList.remove("hidden");
+          pCd.textContent = cdVal >= 10 ? Math.ceil(cdVal) : cdVal.toFixed(1);
+          pBadge.textContent = "CD";
+        } else {
+          pCd.classList.add("hidden");
+          const cid = h.classId;
+          const st = h.passiveStacks || 0;
+          if (cid === "barbarian" || cid === "necromancer" || cid === "archer") pBadge.textContent = st > 0 ? `×${st}` : "0";
+          else if (cid === "stormlord" || cid === "artillerist") pBadge.textContent = `${st}/3`;
+          else if (cid === "shaman_h") pBadge.textContent = `${st}/4`;
+          else if (cid === "monk") pBadge.textContent = `${st}/5`;
+          else pBadge.textContent = "∞";
+        }
+      }
 
       // Skills state
       h.cls.abilities.forEach((ab, idx) => {
@@ -1347,6 +1400,36 @@ window.ENFOS = window.ENFOS || {};
     }
 
     // ==================== TOOLTIPS ====================
+    showPassiveTooltip(ev) {
+      const h = this.game.hero;
+      const p = h.cls.passive;
+      if (!p) return;
+      const st = h.passiveStacks || 0;
+      const cdVal = h.passiveCd || 0;
+      let status = "Sempre ativa (Nível 1+)";
+      if (cdVal > 0.05) status = `Em recarga: ${cdVal.toFixed(1)}s`;
+      else if (h.classId === "barbarian") status = `Acúmulos ativos: ${st}/12 (+${(st * 1.5).toFixed(1)}% Dano, +${st * 2}% Vel.Atq)`;
+      else if (h.classId === "necromancer") status = `Almas coletadas: ${st}/15 (+${st} INT, +${(st * 1.5).toFixed(1)}% Amp.Mág)`;
+      else if (h.classId === "archer") status = `Foco Élfico: ${st}/10 (+${st * 4}% Vel.Atq)`;
+      else if (h.classId === "stormlord") status = `Carga: ${st}/3 conjurações para Raio em Cadeia`;
+      else if (h.classId === "artillerist") status = `Carga: ${st}/3 disparos para Explosão`;
+      else if (h.classId === "shaman_h") status = `Carga: ${st}/4 conjurações para Pulso do Time`;
+      else if (h.classId === "monk") status = `Fluxo Chi: ${st}/5 golpes para Corte Solar`;
+      this.el.tooltip.innerHTML = `
+        <div class="tt-head">
+          <span class="tt-title">${p.name}</span>
+          <span class="tt-tag" style="color:${p.color || "#6ef5c8"};border-color:${p.color || "#6ef5c8"}">PASSIVA</span>
+        </div>
+        <div class="tt-body">${p.desc}</div>
+        <div class="tt-meta">
+          <span style="color:${p.color || "#8ff5c8"}">${status}</span>
+          <span>Sem custo de Mana</span>
+        </div>
+      `;
+      this.el.tooltip.classList.remove("hidden");
+      this.positionTooltip(ev.clientX, ev.clientY);
+    }
+
     showSkillTooltip(idx, ev) {
       const h = this.game.hero;
       const ab = h.cls.abilities[idx];

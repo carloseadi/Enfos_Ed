@@ -459,6 +459,19 @@ kbd {
   background: linear-gradient(135deg, rgba(168, 122, 34, 0.2) 0%, rgba(22, 29, 41, 0.95) 70%);
   border-color: var(--border-gold);
 }
+.hd-skill.passive {
+  background: linear-gradient(135deg, rgba(36, 138, 118, 0.22) 0%, rgba(18, 28, 36, 0.96) 72%);
+  border-color: var(--pcol, #4ad9a8);
+}
+.passive-pill {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--pcol, #4ad9a8);
+  color: #081814;
+  letter-spacing: 0.05em;
+}
 .hd-skill-ico {
   width: 40px;
   height: 40px;
@@ -1455,8 +1468,43 @@ kbd {
 
 .skills-row {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-end;
+}
+.skill-slot.passive-slot {
+  margin-right: 4px;
+}
+.skill-btn.passive-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  border: 2px solid var(--pcol, #4ad9a8);
+  box-shadow: 0 0 10px rgba(74, 217, 168, 0.28), 0 3px 10px rgba(0, 0, 0, 0.55);
+  cursor: help;
+}
+.skill-key.passive-key {
+  background: rgba(10, 32, 26, 0.92);
+  color: var(--pcol, #78f5c8);
+}
+.skill-passive-badge {
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  background: rgba(8, 24, 20, 0.9);
+  color: #a8ffe0;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 3px;
+  line-height: 1.25;
+}
+.passive-caption {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--pcol, #6ef0c0);
+  line-height: 1;
+  height: 6px;
 }
 .skill-slot {
   display: flex;
