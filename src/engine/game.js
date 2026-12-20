@@ -1469,8 +1469,14 @@ window.ENFOS = window.ENFOS || {};
       } else if (act.type === "midas") {
         const dm = DIFF_MULT[this.difficulty] || DIFF_MULT.normal;
         const gGain = Math.round(act.gold * itemMult * dm.gold);
-        this.gold += gGain;
-        this.gainXp(h, Math.round(act.xp * itemMult));
+        const xpGain = Math.round(act.xp * itemMult);
+        if (this.isMultiplayer && !this.isPvp()) {
+          this.addGoldAll(gGain);
+          for (const hh of this.getHumanHeroes()) this.gainXp(hh, xpGain);
+        } else {
+          h.gold = (h.gold || 0) + gGain;
+          this.gainXp(h, xpGain);
+        }
         this.spawnRing(h.x, h.y, 95, "#ffe066", 0.5);
         this.spawnBurst(h.x, h.y, "#ffe880", 20, 130);
         this.addText(h.x, h.y - 34, `MIDAS +${gGain}g!`, "#ffe066", 16);
@@ -1574,8 +1580,15 @@ window.ENFOS = window.ENFOS || {};
       if (this.state !== "playing" || (this.wavePhase !== "prep" && this.wavePhase !== "break")) return;
       const bonus = Math.max(0, Math.round(this.prepTimer * 4));
       if (bonus > 0) {
-        this.gold += bonus;
-        this.addText(this.hero.x, this.hero.y - 42, `+${bonus}g Bônus!`, "#ffe066", 15);
+        if (this.isMultiplayer && !this.isPvp()) {
+          this.addGoldAll(bonus);
+          for (const hh of this.getHumanHeroes()) {
+            if (hh.alive) this.addText(hh.x, hh.y - 42, `+${bonus}g Bônus!`, "#ffe066", 15);
+          }
+        } else {
+          this.gold += bonus;
+          this.addText(this.hero.x, this.hero.y - 42, `+${bonus}g Bônus!`, "#ffe066", 15);
+        }
         this.audio.play("coin");
       }
       if (this.wavePhase === "break") this.round += 1;
@@ -3917,12 +3930,11 @@ window.ENFOS = window.ENFOS || {};
       const kTb = (kHero && !kHero.isAlly) ? (kHero.talentBonus || (!this.isMultiplayer ? this.talentBonus : null)) : null;
       const tGold = 1 + ((kTb && kTb.goldMult) || 0) + (e.boss ? ((kTb && kTb.bossGoldMult) || 0) : 0);
       const gainG = Math.round(e.gold * bountyMult * tGold);
-      if (this.isMultiplayer) {
-        if (kHero && !kHero.isAlly) kHero.gold = (kHero.gold || 0) + gainG;
-        const assistG = Math.max(1, Math.round(gainG * 0.35));
+      if (this.isMultiplayer && !this.isPvp()) {
+        // Full 100% shared XP & Gold across all human players (including while respawning)
         for (const hh of this.getHumanHeroes()) {
-          if (hh !== kHero) hh.gold = (hh.gold || 0) + assistG;
-          if (hh.alive) this.gainXp(hh, hh === kHero ? e.xp : Math.round(e.xp * 0.75));
+          hh.gold = (hh.gold || 0) + gainG;
+          this.gainXp(hh, e.xp);
         }
       } else {
         this.gold += gainG;
@@ -4159,8 +4171,10 @@ window.ENFOS = window.ENFOS || {};
         h.xpNext = xpForLevel(h.level);
         h.skillPoints += 1;
         this.recalcStats(h);
-        h.hp = Math.min(h.stats.maxHp, h.hp + 95);
-        h.mp = Math.min(h.stats.maxMp, h.mp + 65);
+        if (h.alive) {
+          h.hp = Math.min(h.stats.maxHp, h.hp + 95);
+          h.mp = Math.min(h.stats.maxMp, h.mp + 65);
+        }
         if (!h.isAlly) {
           this.spawnRing(h.x, h.y, 120, "#ffe47a", 0.65);
           this.spawnBurst(h.x, h.y, "#fff0a6", 20, 140);
