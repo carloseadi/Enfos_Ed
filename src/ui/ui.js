@@ -248,10 +248,35 @@ window.ENFOS = window.ENFOS || {};
         this.lastEndState = "";
         this.game.gameMode = info.mode;
         this.game.difficulty = info.difficulty;
+        this.game.state = "playing";
+        this.game.talentAwardedThisRun = false;
+        this.game.lastTalentReward = 0;
+        this.game.heroes = [];
+        this.game.enemies = [];
+        this.game.summons = [];
+        this.game.projectiles = [];
+        this.game.zones = [];
+        this.game.beams = [];
+        this.game.rings = [];
+        this.game.particles = [];
+        this.game.texts = [];
+        this.game.runes = [];
+        this.game.mines = [];
+        this.game.moveMarker = null;
+        this.game.shake = 0;
         const me = this.net.room && this.net.room.players.find((p) => p.id === this.net.playerId);
         const cls = CLASS_MAP[(me && me.classId) || "paladin"];
         this.selectedClassId = cls.id;
-        this.game.hero = { cls, classId: cls.id, level: 1, xp: 0, xpNext: 100, hp: 100, mp: 100, gold: 0, alive: true, skillLevels: [1, 0, 0, 0], skillCds: [0, 0, 0, 0], skillPoints: 0, inventory: [null, null, null, null, null, null], buffs: {}, stats: { maxHp: 100, maxMp: 100, hpRegen: 0, mpRegen: 0, totalDmg: 0, armor: 0, as: 1, mr: 0, critChance: 0, spellAmp: 0, str: 10, agi: 10, int: 10 } };
+        const spawnY = info.mode === "enfos" ? 625 : 420;
+        this.game.hero = {
+          id: -1, cls, classId: cls.id, x: 700, y: spawnY, r: 20, facing: -Math.PI / 2,
+          level: 1, xp: 0, xpNext: 100, hp: 100, mp: 100, shield: 0, gold: 0, alive: true,
+          walkAnim: 0, attackAnim: 0, castAnim: 0, hitFlash: 0, spinTimer: 0, aghLevel: 0, fusionTokens: 0,
+          skillLevels: [1, 0, 0, 0], skillCds: [0, 0, 0, 0], skillPoints: 0,
+          inventory: [null, null, null, null, null, null], tomes: { str: 0, agi: 0, int: 0, dmg: 0 }, buffs: {},
+          stats: { maxHp: 100, maxMp: 100, hpRegen: 0, mpRegen: 0, totalDmg: 0, armor: 0, as: 1, mr: 0, critChance: 0, spellAmp: 0, burnAura: 0, str: 10, agi: 10, int: 10 },
+        };
+        if (this.renderer && this.renderer.resetScene) this.renderer.resetScene();
         if (this.renderer && this.renderer.setGameMode) this.renderer.setGameMode(info.mode);
         const dm = DIFF_MULT[info.difficulty] || DIFF_MULT.normal;
         if (this.el.hudDiffTag) {
@@ -280,6 +305,9 @@ window.ENFOS = window.ENFOS || {};
         this.buildSkillsRow();
       };
       this.net.onBackToLobby = () => {
+        this.game.state = "menu";
+        this.game.talentAwardedThisRun = false;
+        if (this.renderer && this.renderer.resetScene) this.renderer.resetScene();
         this.el.gameScreen.classList.add("hidden");
         this.el.endModal.classList.add("hidden");
         this.el.modeScreen.classList.remove("hidden");
@@ -570,6 +598,7 @@ window.ENFOS = window.ENFOS || {};
       this.lastShopHash = "";
       this.lastEndState = "";
       this.game.startNewGame(this.selectedClassId, this.game.difficulty, this.el.allyToggle.checked, this.game.gameMode);
+      if (this.renderer && this.renderer.resetScene) this.renderer.resetScene();
       if (this.renderer && this.renderer.setGameMode) this.renderer.setGameMode(this.game.gameMode);
       const isPvp = this.game.gameMode === "pvp";
       const isSurv = this.game.gameMode === "survival" || this.game.gameMode === "boss_rush";

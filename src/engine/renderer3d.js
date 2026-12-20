@@ -1462,13 +1462,17 @@ window.ENFOS = window.ENFOS || {};
       const isSurv = game.gameMode === "survival" || game.gameMode === "boss_rush" || game.gameMode === "pvp";
       if (this.gameMode !== game.gameMode) this.setGameMode(game.gameMode);
 
-      // Smooth Dota 2 camera gently tracking player (wider tracking on larger Survival arena!)
-      const tx = game.hero ? (isSurv ? U.clamp(WX(game.hero.x) * 0.62, -48, 48) : U.clamp(WX(game.hero.x) * 0.28, -14, 14)) : 0;
-      const tz = game.hero ? (isSurv ? U.clamp(WZ(game.hero.y) * 0.58, -32, 32) : U.clamp(WZ(game.hero.y) * 0.25, -8, 12)) : 2;
+      // Guard non-finite coordinates & self-heal camera so camLook can NEVER poison to NaN!
+      const hxOk = game.hero && Number.isFinite(game.hero.x) && Number.isFinite(game.hero.y);
+      const tx = hxOk ? (isSurv ? U.clamp(WX(game.hero.x) * 0.62, -48, 48) : U.clamp(WX(game.hero.x) * 0.28, -14, 14)) : 0;
+      const tz = hxOk ? (isSurv ? U.clamp(WZ(game.hero.y) * 0.58, -32, 32) : U.clamp(WZ(game.hero.y) * 0.25, -8, 12)) : 2;
+      if (!Number.isFinite(this.camLook.x)) this.camLook.x = tx;
+      if (!Number.isFinite(this.camLook.z)) this.camLook.z = tz + (isSurv ? 0 : 1);
       this.camLook.x = U.lerp(this.camLook.x, tx, 0.08);
       this.camLook.z = U.lerp(this.camLook.z, tz + (isSurv ? 0 : 1), 0.08);
-      const shakeX = game.shake > 0 ? U.rand(-game.shake, game.shake) * 0.14 : 0;
-      const shakeY = game.shake > 0 ? U.rand(-game.shake, game.shake) * 0.14 : 0;
+      const shakeVal = Number.isFinite(game.shake) && game.shake > 0 ? game.shake : 0;
+      const shakeX = shakeVal > 0 ? U.rand(-shakeVal, shakeVal) * 0.14 : 0;
+      const shakeY = shakeVal > 0 ? U.rand(-shakeVal, shakeVal) * 0.14 : 0;
       const zScale = isSurv ? this.zoom * 1.08 : this.zoom;
       this.camera.position.set(
         this.camLook.x + shakeX,
@@ -1874,8 +1878,42 @@ window.ENFOS = window.ENFOS || {};
       this.drawMinimap(game);
     }
 
+    resetScene() {
+      const clearMap = (map, disposeFn) => {
+        for (const obj of map.values()) {
+          const node = obj.group || obj;
+          if (node) {
+            this.scene.remove(node);
+            if (disposeFn) disposeFn(node);
+          }
+        }
+        map.clear();
+      };
+      clearMap(this.heroMeshes, (n) => this.disposeEntityDeep(n));
+      clearMap(this.enemyMeshes, (n) => this.disposeEntityDeep(n));
+      clearMap(this.summonMeshes, (n) => this.disposeEntityDeep(n));
+      clearMap(this.projMeshes, (n) => this.disposeGroupDeep(n));
+      clearMap(this.zoneMeshes, (n) => this.disposeGroupDeep(n));
+      for (const mesh of this.mineMeshes.values()) {
+        this.scene.remove(mesh);
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) mesh.material.dispose();
+      }
+      this.mineMeshes.clear();
+      for (const mesh of this.runeMeshes.values()) {
+        this.scene.remove(mesh);
+        if (mesh.material) mesh.material.dispose();
+      }
+      this.runeMeshes.clear();
+      this.beginFxFrame();
+      this.endFxFrame();
+      if (this.camLook) this.camLook.set(0, 0, 2);
+      if (this.spellLight1) this.spellLight1.intensity = 0;
+      if (this.spellLight2) this.spellLight2.intensity = 0;
+    }
+
     syncHero(h, t) {
-      if (!h) return;
+      if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.y)) return;
       let obj = this.heroMeshes.get(h.id);
       if (!obj) { obj = this.createHeroMesh(h); this.heroMeshes.set(h.id, obj); }
       obj.group.visible = h.alive;
