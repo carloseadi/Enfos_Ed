@@ -400,6 +400,7 @@ window.ENFOS = window.ENFOS || {};
           if (targetHero.alive) this.castAbility(targetHero, cmd.idx, cmd.x, cmd.y);
         } else if (cmd.type === "upgradeSkill") this.upgradeSkill(cmd.idx);
         else if (cmd.type === "buyItem") this.buyItem(cmd.itemId);
+        else if (cmd.type === "fuseItems") this.fuseItems(cmd.fusionId, cmd.slotA, cmd.slotB);
         else if (cmd.type === "upgradeItem") this.upgradeItemSlot(cmd.slotIdx);
         else if (cmd.type === "sellItem") this.sellItemSlot(cmd.slotIdx);
         else if (cmd.type === "useItem") this.useItemSlot(cmd.slotIdx);
@@ -473,6 +474,11 @@ window.ENFOS = window.ENFOS || {};
           spinTimer: Math.round((h.spinTimer || 0) * 100) / 100,
           alive: h.alive,
           respawnTimer: Math.round((h.respawnTimer || 0) * 10) / 10,
+          deaths: h.deaths || 0,
+          deathX: Math.round(h.deathX || 0),
+          deathY: Math.round(h.deathY || 0),
+          reviveProgress: Math.round((h.reviveProgress || 0) * 10) / 10,
+          fusionTokens: h.fusionTokens || 0,
           hp: Math.round(h.hp),
           mp: Math.round(h.mp),
           shield: Math.round(h.shield || 0),
@@ -634,6 +640,11 @@ window.ENFOS = window.ENFOS || {};
         mp: 150,
         alive: true,
         respawnTimer: 0,
+        deaths: 0,
+        deathX: 0,
+        deathY: 0,
+        reviveProgress: 0,
+        fusionTokens: 0,
         shield: 0,
         shieldTimer: 0,
         invulnTimer: 0,
@@ -712,7 +723,7 @@ window.ENFOS = window.ENFOS || {};
         const it = ITEM_MAP[slot.id];
         if (!it) continue;
         const iLvl = slot.lvl || 1;
-        const m = it.consumable ? 1 : getItemStatMult(iLvl);
+        const m = it.consumable ? 1 : getItemStatMult(iLvl, !!it.isFusion);
         const st = it.stats;
         if (st) {
           if (st.str) str += st.str * m;
@@ -777,6 +788,11 @@ window.ENFOS = window.ENFOS || {};
           if (iLvl >= 3) reactiveAegisStacks += 1;
           if (iLvl >= 4) { evasion = 1 - (1 - evasion) * 0.88; bonusMr += 0.12; }
           if (iLvl >= 5) { bastionStacks += 1; hpRegenPct += 0.025; flatDr = Math.min(0.45, flatDr + 0.14); }
+        } else if (arch === "mythic") {
+          if (iLvl >= 2) { dmgMult *= 1.18; bonusAsPct += 18; spellAmp += 0.18; }
+          if (iLvl >= 3) { evasion = 1 - (1 - evasion) * 0.86; bonusArmor += 14; bonusMr += 0.14; lifesteal += 0.2; spellLifesteal += 0.2; }
+          if (iLvl >= 4) { seismicStacks += 1; arcaneEchoStacks += 1; }
+          if (iLvl >= 5) { executeBonus += 0.65; spellCritChance = Math.min(0.85, spellCritChance + 0.30); hpRegenPct += 0.03; flatDr = Math.min(0.62, flatDr + 0.18); }
         }
       }
 
@@ -912,9 +928,9 @@ window.ENFOS = window.ENFOS || {};
         cdr: Math.min(0.58, cdr),
         ultAmp,
         ultCdr: Math.min(0.4, ultCdr),
-        critChance: Math.min(0.85, critChance),
+        critChance: Math.min(0.92, critChance),
         critMult,
-        evasion: Math.min(0.65, evasion),
+        evasion: Math.min(0.78, evasion),
         lifesteal,
         spellLifesteal,
         cleave,
@@ -1197,9 +1213,24 @@ window.ENFOS = window.ENFOS || {};
       if (itemId === "aghanim") return this.upgradeAghanim();
 
       const { cost, ownedComponents } = this.getItemCost(itemId);
+      if (it.isFusion) {
+        this.audio.play("error");
+        return { ok: false, reason: "Use o botão FUNDIR com 2 itens Nv 5 + 1 Núcleo de Fusão!" };
+      }
       if (this.gold < cost) {
         this.audio.play("error");
         return { ok: false, reason: "Ouro insuficiente" };
+      }
+
+      // Special Catalyst: Núcleo de Fusão (zero backpack slots!)
+      if (it.fusionCatalyst) {
+        this.gold -= cost;
+        h.fusionTokens = (h.fusionTokens || 0) + 1;
+        this.spawnRing(h.x, h.y, 130, "#d86bff", 0.65);
+        this.spawnBurst(h.x, h.y, "#e6a8ff", 28, 175);
+        this.addText(h.x, h.y - 42, `+1 Núcleo de Fusão! (${h.fusionTokens})`, "#e6a8ff", 17);
+        this.audio.play("levelup");
+        return { ok: true, tokens: h.fusionTokens };
       }
 
       // Instant tome
@@ -1281,12 +1312,56 @@ window.ENFOS = window.ENFOS || {};
       return { ok: true, lvl: h.aghLevel };
     }
 
+    fuseItems(fusionId, slotA, slotB) {
+      const h = this.hero;
+      const it = ITEM_MAP[fusionId];
+      if (!h || !it || !it.isFusion) return { ok: false, reason: "Fusão inválida" };
+      if ((h.fusionTokens || 0) < 1) {
+        this.audio.play("error");
+        return { ok: false, reason: "Compre um Núcleo de Fusão (10.000g) primeiro!" };
+      }
+      const a = parseInt(slotA, 10);
+      const b = parseInt(slotB, 10);
+      if (isNaN(a) || isNaN(b) || a === b || a < 0 || a > 5 || b < 0 || b > 5) {
+        return { ok: false, reason: "Selecione 2 itens diferentes!" };
+      }
+      const sA = h.inventory[a];
+      const sB = h.inventory[b];
+      if (!sA || !sB) return { ok: false, reason: "Os 2 espaços precisam ter itens Nv 5!" };
+      const iA = ITEM_MAP[sA.id];
+      const iB = ITEM_MAP[sB.id];
+      if (!iA || !iB || iA.consumable || iA.instant || iB.consumable || iB.instant || iA.isFusion || iB.isFusion) {
+        return { ok: false, reason: "Use apenas equipamentos normais Nv 5 na fusão!" };
+      }
+      if ((sA.lvl || 1) < MAX_ITEM_LVL || (sB.lvl || 1) < MAX_ITEM_LVL) {
+        return { ok: false, reason: "Ambos os itens precisam estar no Nível 5!" };
+      }
+      const archA = getItemArchetype(iA);
+      const archB = getItemArchetype(iB);
+      const [reqA, reqB] = it.fusionArch || ["damage", "damage"];
+      const matches = (archA === reqA && archB === reqB) || (archA === reqB && archB === reqA);
+      if (!matches) {
+        return { ok: false, reason: `Requer 1 item ${reqA} + 1 item ${reqB} no Nv 5!` };
+      }
+
+      h.fusionTokens -= 1;
+      h.inventory[a] = { id: fusionId, lvl: 1, charges: 0, cd: 0 };
+      h.inventory[b] = null; // Both consumed; frees 1 backpack slot!
+      this.recalcStats(h);
+      this.spawnRing(h.x, h.y, 185, "#d86bff", 0.85);
+      this.spawnRing(h.x, h.y, 120, "#ffe47a", 0.65);
+      this.spawnBurst(h.x, h.y, "#e6a8ff", 40, 210);
+      this.addText(h.x, h.y - 46, `★ FUSÃO MÍTICA: ${it.name}!`, "#e6a8ff", 18);
+      this.audio.play("levelup");
+      return { ok: true, slotIdx: a };
+    }
+
     upgradeItemSlot(slotIdx) {
       const h = this.hero;
       const slot = h.inventory[slotIdx];
       if (!slot) return { ok: false, reason: "Slot vazio" };
       const it = ITEM_MAP[slot.id];
-      if (!it || it.consumable || it.instant) return { ok: false, reason: "Não aprimorável" };
+      if (!it || it.consumable || it.instant || it.fusionCatalyst) return { ok: false, reason: "Não aprimorável" };
       const curLvl = slot.lvl || 1;
       if (curLvl >= MAX_ITEM_LVL) return { ok: false, reason: "Nível máximo" };
       const cost = getItemUpgradeCost(it, curLvl);
@@ -1825,9 +1900,13 @@ window.ENFOS = window.ENFOS || {};
           this.onWaveSpawningFinished();
         }
       } else if (this.wavePhase === "break") {
-        // Reward fast clear if player wiped the arena during the break!
+        // Reward fast clear if player wiped the arena during the break & stop stale attack-move wandering!
         if (!this.roundClearedBonusGiven && this.enemies.length === 0 && this.currentWave) {
           this.roundClearedBonusGiven = true;
+          for (const hh of this.getHumanHeroes()) {
+            hh.attackTarget = null;
+            if (hh.attackMove) { hh.moveTarget = null; hh.attackMove = false; }
+          }
           const dm = DIFF_MULT[this.difficulty] || DIFF_MULT.normal;
           const clearBonus = Math.round(this.currentWave.bonus * 0.5 * dm.gold);
           this.addGoldAll(clearBonus);
@@ -1914,18 +1993,45 @@ window.ENFOS = window.ENFOS || {};
     }
 
     updateHero(h, dt) {
-      // Respawn handling
+      // Respawn handling (cumulative +1s penalty & 5s teammate corpse revive!)
       if (!h.alive) {
+        if (this.isPvp()) return;
+        const dx = h.deathX || h.x;
+        const dy = h.deathY || h.y;
+        const allyReviving = this.isMultiplayer && !h.isAlly && this.getHumanHeroes().some(
+          (hh) => hh !== h && hh.alive && this.sameTeam(h, hh) && U.dist(hh.x, hh.y, dx, dy) <= 78
+        );
+        if (allyReviving) {
+          h.reviveProgress = Math.min(5, (h.reviveProgress || 0) + dt);
+          if (h.reviveProgress >= 5) {
+            h.alive = true;
+            h.reviveProgress = 0;
+            h.x = dx; h.y = dy;
+            h.hp = Math.round(h.stats.maxHp * 0.75);
+            h.mp = Math.round(h.stats.maxMp * 0.75);
+            h.invulnTimer = 2.2;
+            h.moveTarget = null; h.attackTarget = null; h.attackMove = false;
+            this.spawnRing(h.x, h.y, 115, "#7affc8", 0.6);
+            this.spawnBurst(h.x, h.y, "#ffe47a", 24, 150);
+            this.addText(h.x, h.y - 36, "Revivido pelo aliado!", "#7affc8", 16);
+            this.audio.play("holy");
+            return;
+          }
+        } else if (h.reviveProgress > 0) {
+          h.reviveProgress = Math.max(0, h.reviveProgress - dt * 0.4);
+        }
         h.respawnTimer -= dt;
         if (h.respawnTimer <= 0) {
           h.alive = true;
+          h.reviveProgress = 0;
           const rx = this.isOpenArena() ? 700 : W.FOUNTAIN.x;
           const ry = this.isOpenArena() ? 420 : W.FOUNTAIN.y;
           h.x = rx + (h.isAlly ? -55 : 0);
           h.y = ry;
           h.hp = h.stats.maxHp;
           h.mp = h.stats.maxMp;
-          h.invulnTimer = 1.6;
+          h.invulnTimer = 2.0;
+          h.moveTarget = null; h.attackTarget = null; h.attackMove = false;
           this.spawnRing(h.x, h.y, 95, "#7affb5", 0.5);
           this.addText(h.x, h.y - 34, "Renasceu!", "#7affb5", 16);
           this.audio.play("holy");
@@ -2188,14 +2294,19 @@ window.ENFOS = window.ENFOS || {};
         return;
       }
 
-      // Pure Dota 2 Mouse Movement (hold RMB smoothly updates destination!)
-      if (this.rmbHeld && this.pendingSkill === null && !this.attackMovePending) {
+      // Pure Dota 2 Mouse Movement (never wanders when shop is open or right-click released!)
+      if (this.rmbHeld && !this.shopOpen && this.pendingSkill === null && !this.attackMovePending) {
         const dest = this.clampToArena(this.mouseWorld.x, this.mouseWorld.y);
-        if (!this.hero.attackTarget) {
-          this.hero.moveTarget = dest;
-          this.hero.holding = false;
-          this.hero.attackMove = false;
+        if (!h.attackTarget) {
+          h.moveTarget = dest;
+          h.holding = false;
+          h.attackMove = false;
         }
+      }
+      // Stop stale attack-move when arena is empty!
+      if (!this.isPvp() && h.attackMove && this.enemies.length === 0) {
+        h.moveTarget = null;
+        h.attackMove = false;
       }
 
       // Check dead attack target
@@ -3956,7 +4067,16 @@ window.ENFOS = window.ENFOS || {};
           this.checkPvpRoundEnd();
           return;
         }
-        // Permadeath in Survival & Boss Rush: in multiplayer, ends ONLY when ALL human players fall!
+        // Cumulative death penalty (5s + 1s per previous death) + ally corpse revive (5s)!
+        h.deaths = (h.deaths || 0) + 1;
+        h.deathX = h.x;
+        h.deathY = h.y;
+        h.reviveProgress = 0;
+        h.moveTarget = null;
+        h.attackTarget = null;
+        h.attackMove = false;
+        h.respawnTimer = 5 + (h.deaths - 1);
+        // Permadeath in Survival & Boss Rush: ends ONLY when ALL human players fall!
         if (this.isOpenArena() && !h.isAlly) {
           const anyAlive = this.getHumanHeroes().some((hh) => hh.alive);
           if (!anyAlive) {
@@ -3966,10 +4086,9 @@ window.ENFOS = window.ENFOS || {};
             this.audio.play("defeat");
             return;
           }
-          this.addText(h.x, h.y - 52, "CAIU! Espectando time...", "#ff8a9e", 13);
+          this.addText(h.x, h.y - 52, `CAIU (${h.respawnTimer}s) · Aliado pode reviver (5s)!`, "#ff9eb0", 13);
           return;
         }
-        h.respawnTimer = Math.min(14, 5 + Math.floor(this.round * 0.45));
       }
     }
 

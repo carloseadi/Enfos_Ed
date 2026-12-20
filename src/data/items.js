@@ -492,6 +492,84 @@ window.ENFOS = window.ENFOS || {};
       passiveText: "Ativa: REINICIA o tempo de recarga de TODAS as habilidades instantaneamente!",
       active: { type: "refresher" },
     },
+
+    // ==================== FUSÃO MÍTICA (Núcleo 10.000g + 2× Itens Nv 5 → Evolui Nv 1→5!) ====================
+    {
+      id: "fusion_core", name: "Núcleo de Fusão", cat: "fusion", tier: 5, icon: "fusion_core",
+      price: 10000, fusionCatalyst: true,
+      statsText: "Item especial: +1 Carga de Fusão (zero slots!)",
+      passiveText: "Permite fundir 2 itens Nv 5 da sua mochila em 1 Item Mítico (Nv 1→5). Os 2 itens usados na fusão são consumidos!",
+    },
+    {
+      id: "fus_hyperion", name: "Lâmina do Caos Eterno", cat: "fusion", tier: 5, icon: "fus_hyperion",
+      price: 10000, isFusion: true, fusionArch: ["damage", "damage"],
+      stats: { dmg: 260, asPct: 95, critChance: 0.38, critMult: 3.2, armorShred: 14, cleaveBonus: 0.75, splashBonus: 0.55 },
+      statsText: "+260 Dano · +95% Vel.Atq · 38% Crit (320%) · -14 Arm · Cleave/Splash",
+      passiveText: "Fusão Dano+Dano: obliteração física/fina máxima para hordas infinitas!",
+    },
+    {
+      id: "fus_tempest", name: "Tempestade Espectral", cat: "fusion", tier: 5, icon: "fus_tempest",
+      price: 10000, isFusion: true, fusionArch: ["damage", "damage"],
+      stats: { agi: 75, dmg: 150, asPct: 120, evasion: 0.32, chainChance: 0.45, chainDmg: 480, speed: 60 },
+      statsText: "+75 AGI · +150 Dano · +120% Vel.Atq · +32% Esquiva · 45% Raio (480)",
+      passiveText: "Fusão Dano+Dano: rajada absurda de velocidade, raios em cadeia e esquiva!",
+    },
+    {
+      id: "fus_executioner", name: "Ceifadora Sanguinária", cat: "fusion", tier: 5, icon: "fus_executioner",
+      price: 10000, isFusion: true, fusionArch: ["damage", "damage"],
+      stats: { dmg: 210, str: 45, lifesteal: 0.38, critChance: 0.32, critMult: 2.9, onHitSlow: 0.45 },
+      statsText: "+210 Dano · +45 STR · +38% Roubo Vida · 32% Crit (290%) · Slow 45%",
+      passiveText: "Fusão Dano+Dano: sustentação brutal e críticos que congelam o avanço!",
+    },
+    {
+      id: "fus_aegis_blade", name: "Égide do Conquistador", cat: "fusion", tier: 5, icon: "fus_aegis_blade",
+      price: 10000, isFusion: true, fusionArch: ["damage", "defense"],
+      stats: { dmg: 185, hp: 650, armor: 34, mr: 0.24, evasion: 0.30, thorns: 95 },
+      statsText: "+185 Dano · +650 HP · +34 Arm · +24% RM · +30% Esquiva · +95 Espinhos",
+      passiveText: "Fusão Dano+Defesa: tanque letal com esquiva, armadura e dano pesado!",
+    },
+    {
+      id: "fus_valkyrie", name: "Graça da Valquíria", cat: "fusion", tier: 5, icon: "fus_valkyrie",
+      price: 10000, isFusion: true, fusionArch: ["damage", "defense"],
+      stats: { agi: 60, str: 45, asPct: 105, evasion: 0.36, lifesteal: 0.28, hpRegenPct: 0.035, speed: 85 },
+      statsText: "+60 AGI · +45 STR · +105% Vel.Atq · +36% Esquiva · +28% LS · +3.5% HP/s",
+      passiveText: "Fusão Dano+Defesa: mobilidade, esquiva extrema e regeneração imortal!",
+    },
+    {
+      id: "fus_spellblade", name: "Arcana do Deus da Guerra", cat: "fusion", tier: 5, icon: "fus_spellblade",
+      price: 10000, isFusion: true, fusionArch: ["magic", "damage"],
+      stats: { dmg: 175, int: 65, spellAmp: 0.45, cdr: 0.24, spellLifesteal: 0.28, chainChance: 0.35, chainDmg: 420 },
+      statsText: "+175 Dano · +65 INT · +45% Amp · -24% CDR · +28% Spell LS · 35% Raio",
+      passiveText: "Fusão Magia+Dano: híbrido supremo para ataques básicos e magias!",
+    },
+    {
+      id: "fus_chronos", name: "Ampulheta de Chronos", cat: "fusion", tier: 5, icon: "fus_chronos",
+      price: 10000, isFusion: true, fusionArch: ["magic", "damage"],
+      stats: { int: 70, agi: 55, asPct: 85, critChance: 0.28, cdr: 0.30, ultAmp: 0.45, ultCdr: 0.22 },
+      statsText: "+70 INT · +55 AGI · +85% Vel.Atq · +28% Crit · -30% CDR · +45% Ult",
+      passiveText: "Fusão Magia+Dano: acelera ataques, críticos e Ultimates sem parar!",
+    },
+    {
+      id: "fus_archmage", name: "Coroa do Arquimago", cat: "fusion", tier: 5, icon: "fus_archmage",
+      price: 10000, isFusion: true, fusionArch: ["magic", "magic"],
+      stats: { int: 115, mp: 900, mpRegen: 32, spellAmp: 0.68, cdr: 0.34, spellLifesteal: 0.34, ultAmp: 0.55 },
+      statsText: "+115 INT · +68% Amp · -34% CDR · +34% Spell LS · +55% Ult · +900 MP",
+      passiveText: "Fusão Magia+Magia: apocalipse arcano para magos e suportes!",
+    },
+    {
+      id: "fus_titan_bastion", name: "Coração do Colosso", cat: "fusion", tier: 5, icon: "fus_titan_bastion",
+      price: 10000, isFusion: true, fusionArch: ["defense", "defense"],
+      stats: { str: 95, hp: 1800, armor: 42, mr: 0.34, evasion: 0.32, hpRegenPct: 0.05, thorns: 140, burnAura: 190 },
+      statsText: "+95 STR · +1800 HP · +42 Arm · +34% RM · +32% Esq · +5% HP/s · Aura 190",
+      passiveText: "Fusão Defesa+Defesa: fortaleza viva com espinhos e aura solar!",
+    },
+    {
+      id: "fus_celestial", name: "Relíquia Astral", cat: "fusion", tier: 5, icon: "fus_celestial",
+      price: 10000, isFusion: true, fusionArch: ["magic", "defense"],
+      stats: { str: 65, int: 65, hp: 1100, mp: 1100, armor: 32, mr: 0.32, evasion: 0.28, spellAmp: 0.42, cdr: 0.25, burnAura: 240 },
+      statsText: "+65 STR/INT · +1100 HP/MP · +32 Arm/RM · +28% Esq · +42% Amp · -25% CDR",
+      passiveText: "Fusão Magia+Defesa: equilíbrio divino para sobreviver às hordas 40+!",
+    },
   ];
 
   const ITEM_MAP = {};
@@ -502,6 +580,7 @@ window.ENFOS = window.ENFOS || {};
     2: "#62d484",
     3: "#60a8ff",
     4: "#f0b94a",
+    5: "#d86bff",
   };
 
   const TIER_NAMES = {
@@ -509,16 +588,18 @@ window.ENFOS = window.ENFOS || {};
     2: "Comum",
     3: "Raro",
     4: "Épico",
+    5: "Mítico",
   };
 
   const MAX_ITEM_LVL = 5;
 
-  function getItemStatMult(lvl = 1) {
-    return 1 + (Math.max(1, lvl) - 1) * 0.45;
+  function getItemStatMult(lvl = 1, isFusion = false) {
+    return 1 + (Math.max(1, lvl) - 1) * (isFusion ? 0.5 : 0.45);
   }
 
   function getItemUpgradeCost(item, curLvl = 1) {
-    if (!item || item.consumable || item.instant || curLvl >= MAX_ITEM_LVL) return 0;
+    if (!item || item.consumable || item.instant || item.fusionCatalyst || curLvl >= MAX_ITEM_LVL) return 0;
+    if (item.isFusion) return Math.round(3200 * (1 + (curLvl - 1) * 0.55));
     return Math.round(item.price * (0.65 + (curLvl - 1) * 0.45));
   }
 
@@ -529,7 +610,8 @@ window.ENFOS = window.ENFOS || {};
   }
 
   function getItemArchetype(item) {
-    if (!item || item.consumable || item.instant) return null;
+    if (!item || item.consumable || item.instant || item.fusionCatalyst) return null;
+    if (item.isFusion) return "mythic";
     if (item.cat === "damage" || ["sword", "gloves", "mask", "crit_gem", "javelin", "bracer", "wraith_band"].includes(item.id)) return "damage";
     if (item.cat === "magic" || ["staff", "ring", "null_talisman", "point_booster"].includes(item.id)) return "magic";
     return "defense";
@@ -554,6 +636,12 @@ window.ENFOS = window.ENFOS || {};
       { lvl: 3, name: "Égide Reativa", desc: "Ao sofrer dano, desacelera atacantes próximos e devolve dano mágico." },
       { lvl: 4, name: "Resiliência", desc: "+12% Esquiva e +12% Resistência Mágica." },
       { lvl: 5, name: "Bastião Imortal", desc: "Aura contínua: 110 dano mágico/s ao redor, +2.5% HP/s e +14% redução de dano!" },
+    ],
+    mythic: [
+      { lvl: 2, name: "Sobrecarga Mítica", desc: "+18% Dano Total, +18% Vel. de Ataque e +18% Amp. Mágico!" },
+      { lvl: 3, name: "Ressonância Suprema", desc: "+14% Esquiva, +14 Armadura/RM e +20% Roubo de Vida Fís/Mág!" },
+      { lvl: 4, name: "Tempestade de Impacto", desc: "A cada 4 golpes causa explosão sísmica; magias ecoam e restauram MP!" },
+      { lvl: 5, name: "Ascensão Divina", desc: "+65% Execução (<30% HP), +30% Crítico Mágico, +3% HP/s e +18% Redução de Dano!" },
     ],
   };
 

@@ -486,6 +486,7 @@ window.ENFOS = window.ENFOS || {};
       // Shop buttons
       this.el.btnShop.addEventListener("click", () => {
         this.game.shopOpen = !this.game.shopOpen;
+        if (this.game.shopOpen) this.game.rmbHeld = false;
         this.lastShopHash = "";
       });
       this.el.btnCloseShop.addEventListener("click", () => { this.game.shopOpen = false; });
@@ -841,7 +842,10 @@ window.ENFOS = window.ENFOS || {};
       // Death / Pause overlays
       if (!h.alive && g.state === "playing") {
         this.el.deathOverlay.classList.remove("hidden");
-        this.el.respawnTimer.textContent = Math.max(1, Math.ceil(h.respawnTimer));
+        const rProg = h.reviveProgress || 0;
+        this.el.respawnTimer.textContent = rProg > 0
+          ? `${Math.max(1, Math.ceil(h.respawnTimer))} (Aliado revivendo: ${Math.max(0, 5 - rProg).toFixed(1)}s)`
+          : `${Math.max(1, Math.ceil(h.respawnTimer))}${g.isMultiplayer && !isPvp ? " · Aliado pode reviver (5s)" : ""}`;
       } else {
         this.el.deathOverlay.classList.add("hidden");
       }
@@ -928,7 +932,7 @@ window.ENFOS = window.ENFOS || {};
       this.el.shopModal.classList.toggle("hidden", !g.shopOpen);
       if (g.shopOpen) {
         this.el.shopGoldVal.textContent = U.fmt(g.gold);
-        const shopHash = `${this.shopCat}|${this.selectedShopItem}|${Math.floor(g.gold / 5)}|${invHash}`;
+        const shopHash = `${this.shopCat}|${this.selectedShopItem}|${Math.floor(g.gold / 5)}|${invHash}|ft:${h.fusionTokens || 0}|fa:${this.fusionSlotA}|fb:${this.fusionSlotB}`;
         if (force || shopHash !== this.lastShopHash) {
           this.lastShopHash = shopHash;
           this.renderShop();
@@ -1008,17 +1012,17 @@ window.ENFOS = window.ENFOS || {};
         const displayCost = ownedSlot && ownedLvl < MAX_ITEM_LVL ? upCost : info.cost;
         const canAfford = this.game.gold >= displayCost;
         return `
-          <div class="shop-item-card ${it.id === this.selectedShopItem ? "selected" : ""} ${canAfford ? "affordable" : "unaffordable"}" data-buy-sel="${it.id}">
+          <div class="shop-item-card ${it.isFusion || it.fusionCatalyst ? "fusion-card" : ""} ${it.id === this.selectedShopItem ? "selected" : ""} ${canAfford ? "affordable" : "unaffordable"}" data-buy-sel="${it.id}">
             <div class="si-ico">
               ${ICONS[it.icon]}
               <span class="si-tier-dot" style="background:${TIER_COLORS[it.tier]}"></span>
               ${ownedLvl > 0 ? `<span class="si-owned-lvl ${ownedLvl >= MAX_ITEM_LVL ? "gold" : ""}">Nv${ownedLvl}</span>` : ""}
             </div>
             <div class="si-name">${it.name}</div>
-            <div class="si-price">${ownedLvl >= MAX_ITEM_LVL ? "★ MÁXIMO" : `${displayCost}g`}</div>
+            <div class="si-price">${it.isFusion && !ownedSlot ? `⚗ ${h.fusionTokens || 0} + 2×Nv5` : (ownedLvl >= MAX_ITEM_LVL ? "★ MÁXIMO" : `${displayCost}g`)}</div>
             ${ownedSlot && ownedLvl < MAX_ITEM_LVL
               ? `<div class="si-discount">▲ Aprimorar → Nv${ownedLvl + 1}</div>`
-              : (info.ownedComponents.length > 0 ? `<div class="si-discount">Desconto peças!</div>` : "")}
+              : (it.fusionCatalyst ? `<div class="si-discount">Cargas: ${h.fusionTokens || 0}</div>` : (info.ownedComponents.length > 0 ? `<div class="si-discount">Desconto peças!</div>` : ""))}
           </div>
         `;
       }).join("");
@@ -1029,7 +1033,12 @@ window.ENFOS = window.ENFOS || {};
           if (this.selectedShopItem === id) {
             const ownedIdx = h.inventory.findIndex((s) => s && s.id === id);
             const it = ITEM_MAP[id];
-            if (ownedIdx >= 0 && !it.consumable && !it.instant && (h.inventory[ownedIdx].lvl || 1) < MAX_ITEM_LVL) {
+            if (it && it.isFusion && !h.inventory.some((s) => s && s.id === id)) {
+              // Require explicit picker click on Fuse button to avoid accidental sacrifice!
+              this.lastShopHash = "";
+              return;
+            }
+            if (ownedIdx >= 0 && !it.consumable && !it.instant && !it.fusionCatalyst && (h.inventory[ownedIdx].lvl || 1) < MAX_ITEM_LVL) {
               this.act({ type: "upgradeItem", slotIdx: ownedIdx }, () => this.game.upgradeItemSlot(ownedIdx));
             } else {
               this.act({ type: "buyItem", itemId: id }, () => this.game.buyItem(id));
@@ -1073,7 +1082,7 @@ window.ENFOS = window.ENFOS || {};
         const milestones = getItemMilestones(it);
         const milestoneHtml = milestones.length ? `
           <div class="sd-recipe">
-            <div class="sd-recipe-title">APRIMORAMENTO Nv 1 → Nv 5 (${ownedSlot ? `Atual: Nv ${curLvl} · Stats ×${getItemStatMult(curLvl).toFixed(2)}` : "+45% stats por nível!"})</div>
+            <div class="sd-recipe-title">APRIMORAMENTO Nv 1 → Nv 5 (${ownedSlot ? `Atual: Nv ${curLvl} · Stats ×${getItemStatMult(curLvl, !!it.isFusion).toFixed(2)}` : (it.isFusion ? "+50% stats por nível!" : "+45% stats por nível!")})</div>
             <div class="sd-recipe-list">
               ${milestones.map((m) => {
                 const active = ownedSlot && curLvl >= m.lvl;
@@ -1118,6 +1127,116 @@ window.ENFOS = window.ENFOS || {};
           const ab = document.getElementById("sd-buy-now");
           if (ab && agh < 3) ab.addEventListener("click", () => { this.act({ type: "upgradeAgh" }, () => this.game.upgradeAghanim()); this.lastShopHash = ""; });
           // Footer strip still shows inventory
+          this.el.shopInvPreview.innerHTML = h.inventory.map((slot, idx) => {
+            if (!slot) return `<div class="shop-inv-mini"></div>`;
+            const sit = ITEM_MAP[slot.id];
+            return `<div class="shop-inv-mini" data-inv-sel="${idx}">${ICONS[sit.icon]}${!sit.consumable ? `<span class="mini-lvl">${slot.lvl || 1}</span>` : ""}</div>`;
+          }).join("");
+          return;
+        }
+        if (it.fusionCatalyst || (it.isFusion && !ownedSlot)) {
+          const tokens = h.fusionTokens || 0;
+          const coreCost = this.game.getItemCost("fusion_core").cost;
+          const archLabel = (a) => (a === "damage" ? "Dano" : a === "magic" ? "Magia" : "Defesa");
+          const [reqA, reqB] = it.fusionArch || ["damage", "damage"];
+          const lv5Slots = h.inventory.map((sl, idx) => {
+            if (!sl) return null;
+            const d = ITEM_MAP[sl.id];
+            if (!d || d.consumable || d.instant || d.isFusion || (sl.lvl || 1) < MAX_ITEM_LVL) return null;
+            const ar = window.ENFOS.getItemArchetype ? window.ENFOS.getItemArchetype(d) : "damage";
+            return { idx, id: sl.id, def: d, arch: ar };
+          }).filter(Boolean);
+
+          // Auto-select first valid matching pair for 1-click convenience
+          let selA = typeof this.fusionSlotA === "number" ? this.fusionSlotA : -1;
+          let selB = typeof this.fusionSlotB === "number" ? this.fusionSlotB : -1;
+          const isMatch = (i1, i2) => {
+            const o1 = lv5Slots.find((x) => x.idx === i1);
+            const o2 = lv5Slots.find((x) => x.idx === i2);
+            if (!o1 || !o2 || i1 === i2) return false;
+            return (o1.arch === reqA && o2.arch === reqB) || (o1.arch === reqB && o2.arch === reqA);
+          };
+          if (it.isFusion && !isMatch(selA, selB)) {
+            selA = -1; selB = -1;
+            for (let i = 0; i < lv5Slots.length; i++) {
+              for (let j = i + 1; j < lv5Slots.length; j++) {
+                if (isMatch(lv5Slots[i].idx, lv5Slots[j].idx)) {
+                  selA = lv5Slots[i].idx; selB = lv5Slots[j].idx; break;
+                }
+              }
+              if (selA >= 0) break;
+            }
+            this.fusionSlotA = selA; this.fusionSlotB = selB;
+          }
+
+          const pickerHtml = it.isFusion ? `
+            <div class="sd-recipe">
+              <div class="sd-recipe-title">SELECIONE 2 ITENS Nv 5 (${archLabel(reqA)} + ${archLabel(reqB)})</div>
+              <div class="fusion-picker">
+                ${h.inventory.map((sl, idx) => {
+                  if (!sl) return `<button class="fusion-slot-btn" disabled>Vazio</button>`;
+                  const d = ITEM_MAP[sl.id];
+                  const okLv5 = d && !d.consumable && !d.instant && !d.isFusion && (sl.lvl || 1) >= MAX_ITEM_LVL;
+                  const ar = okLv5 && window.ENFOS.getItemArchetype ? window.ENFOS.getItemArchetype(d) : "";
+                  const picked = idx === selA || idx === selB;
+                  const okArch = okLv5 && (ar === reqA || ar === reqB);
+                  return `<button class="fusion-slot-btn ${picked ? "picked" : ""}" data-fus-pick="${idx}" ${okArch ? "" : "disabled"} title="${d.name} Nv${sl.lvl || 1}">
+                    ${ICONS[d.icon]}
+                    <span>${okLv5 ? archLabel(ar) : `Nv${sl.lvl || 1}`}</span>
+                  </button>`;
+                }).join("")}
+              </div>
+              <div class="fusion-warn">⚠ Os 2 itens selecionados serão <b>perdidos</b> na fusão (libera 1 espaço!).</div>
+            </div>
+          ` : "";
+
+          const canFuse = it.isFusion && tokens >= 1 && isMatch(selA, selB);
+          this.el.shopDetail.innerHTML = `
+            <div class="sd-head">
+              <div class="sd-ico">${ICONS[it.icon]}</div>
+              <div>
+                <div class="sd-name">${it.name}</div>
+                <div class="sd-tier" style="color:${TIER_COLORS[5]}">Mítico · ${it.fusionCatalyst ? "Catalisador (zero slots)" : "Evolui até Nv 5 (+50%/Nv)"}</div>
+              </div>
+            </div>
+            <div class="fusion-badge">⚗ Núcleos de Fusão disponíveis: ${tokens}</div>
+            <div class="sd-stats">${it.statsText}</div>
+            <div class="sd-passive">${it.passiveText}</div>
+            ${pickerHtml}
+            ${it.isFusion ? milestoneHtml : ""}
+            ${it.fusionCatalyst
+              ? `<button class="btn-primary-gold sd-buy-btn" id="sd-buy-core" ${this.game.gold >= coreCost ? "" : "disabled"}>COMPRAR NÚCLEO (${U.fmt(coreCost)}g)</button>`
+              : (tokens < 1
+                ? `<button class="btn-primary-gold sd-buy-btn" id="sd-buy-core" ${this.game.gold >= coreCost ? "" : "disabled"}>COMPRAR NÚCLEO (${U.fmt(coreCost)}g) P/ FUNDIR</button>`
+                : `<button class="btn-primary-gold sd-buy-btn" id="sd-fuse-now" ${canFuse ? "" : "disabled"}>${canFuse ? "⚡ FUNDIR 2 ITENS Nv 5 AGORA" : `PRECISA 2× Nv 5 (${archLabel(reqA)} + ${archLabel(reqB)})`}</button>`
+              )}
+          `;
+          const coreBtn = document.getElementById("sd-buy-core");
+          if (coreBtn) {
+            coreBtn.addEventListener("click", () => {
+              this.act({ type: "buyItem", itemId: "fusion_core" }, () => this.game.buyItem("fusion_core"));
+              this.lastShopHash = "";
+            });
+          }
+          const fuseBtn = document.getElementById("sd-fuse-now");
+          if (fuseBtn && canFuse) {
+            fuseBtn.addEventListener("click", () => {
+              this.act({ type: "fuseItems", fusionId: it.id, slotA: selA, slotB: selB }, () => this.game.fuseItems(it.id, selA, selB));
+              this.fusionSlotA = -1; this.fusionSlotB = -1;
+              this.lastShopHash = "";
+            });
+          }
+          this.el.shopDetail.querySelectorAll("[data-fus-pick]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const pIdx = parseInt(btn.dataset.fusPick, 10);
+              if (this.fusionSlotA === pIdx) this.fusionSlotA = -1;
+              else if (this.fusionSlotB === pIdx) this.fusionSlotB = -1;
+              else if (this.fusionSlotA < 0) this.fusionSlotA = pIdx;
+              else if (this.fusionSlotB < 0) this.fusionSlotB = pIdx;
+              else { this.fusionSlotA = this.fusionSlotB; this.fusionSlotB = pIdx; }
+              this.lastShopHash = "";
+            });
+          });
           this.el.shopInvPreview.innerHTML = h.inventory.map((slot, idx) => {
             if (!slot) return `<div class="shop-inv-mini"></div>`;
             const sit = ITEM_MAP[slot.id];
@@ -1259,7 +1378,7 @@ window.ENFOS = window.ENFOS || {};
       this.el.tooltip.innerHTML = `
         <div class="tt-head">
           <span class="tt-title">${it.name}${!it.consumable ? ` (Nv ${iLvl}/${MAX_ITEM_LVL})` : ""}</span>
-          <span class="tt-tag" style="color:${TIER_COLORS[it.tier]}">${!it.consumable ? `×${getItemStatMult(iLvl).toFixed(2)}` : TIER_NAMES[it.tier]}</span>
+          <span class="tt-tag" style="color:${TIER_COLORS[it.tier]}">${!it.consumable ? `×${getItemStatMult(iLvl, !!it.isFusion).toFixed(2)}` : TIER_NAMES[it.tier]}</span>
         </div>
         <div class="tt-body">${it.statsText}<br/><span style="color:#9eb6d6">${it.passiveText}</span>${msHtml}</div>
         <div class="tt-meta">

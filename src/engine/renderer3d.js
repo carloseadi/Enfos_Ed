@@ -3224,10 +3224,40 @@ window.ENFOS = window.ENFOS || {};
         ctx.fillStyle = "#ffe6a6"; ctx.fillText("MERCADOR [B]", shopPos.x, shopPos.y);
       }
 
-      // Projected Hero HP/MP bars & Player Nicknames cleanly ABOVE head/antlers/staff!
+      // Projected Hero HP/MP bars, Player Nicknames & Co-op Fallen Ally Revive Circle!
       const heroList = game.getAllHeroes ? game.getAllHeroes() : [game.hero, game.ally].filter(Boolean);
       for (const h of heroList) {
-        if (!h || !h.alive) continue;
+        if (!h) continue;
+        if (!h.alive) {
+          if (game.isMultiplayer && game.gameMode !== "pvp" && !h.isAlly) {
+            const rp = this.projectToScreen(h.deathX || h.x, h.deathY || h.y, 0.8);
+            const prog = Math.min(1, (h.reviveProgress || 0) / 5);
+            ctx.save();
+            ctx.strokeStyle = prog > 0 ? "rgba(122, 255, 200, 0.9)" : "rgba(255, 112, 138, 0.82)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y, 24, 0, Math.PI * 2);
+            ctx.stroke();
+            if (prog > 0) {
+              ctx.strokeStyle = "#ffe47a";
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.arc(rp.x, rp.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+              ctx.stroke();
+            }
+            ctx.font = "900 10px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.strokeStyle = "rgba(0,0,0,0.92)"; ctx.lineWidth = 3;
+            const lbl = prog > 0
+              ? `REVIVENDO ${Math.max(0, 5 - (h.reviveProgress || 0)).toFixed(1)}s`
+              : `✚ ${h.name || "ALIADO"} (${Math.max(1, Math.ceil(h.respawnTimer || 0))}s)`;
+            ctx.strokeText(lbl, rp.x, rp.y - 30);
+            ctx.fillStyle = prog > 0 ? "#8affcc" : "#ff9eb0";
+            ctx.fillText(lbl, rp.x, rp.y - 30);
+            ctx.restore();
+          }
+          continue;
+        }
         const titanS = h.buffs && h.buffs.titanRage ? 1.38 : 1;
         const barH = this.heroMode === "sprite"
           ? 10.6 * titanS

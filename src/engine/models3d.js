@@ -429,50 +429,130 @@ window.ENFOS = window.ENFOS || {};
     };
   }
 
-  // ==================== 10 MODERN SCULPTED DOTA 2 HEROES ====================
+  // ==================== SHARED PROCEDURAL PBR TEXTURES (cached once, zero CORS!) ====================
+  const _pbrCache = {};
+  function getPbrTex(kind) {
+    if (_pbrCache[kind]) return _pbrCache[kind];
+    if (typeof document === "undefined") return null;
+    const cv = document.createElement("canvas");
+    cv.width = 128; cv.height = 128;
+    const c = cv.getContext("2d");
+    if (!c) return null;
+    if (kind === "metal") {
+      c.fillStyle = "#b8c0cc"; c.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 3) {
+        c.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.08)";
+        c.fillRect(0, y, 128, 1);
+      }
+      for (let i = 0; i < 60; i++) {
+        c.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.1)" : "rgba(20,25,35,0.12)";
+        c.fillRect((i * 37) % 124, (i * 53) % 124, 16, 2);
+      }
+      for (let i = 8; i < 128; i += 28) {
+        c.fillStyle = "rgba(40,45,55,0.35)"; c.fillRect(i, 6, 3, 3); c.fillRect(i, 118, 3, 3);
+      }
+    } else if (kind === "fabric") {
+      c.fillStyle = "#cccccc"; c.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 4) {
+        c.fillStyle = y % 8 === 0 ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.09)";
+        c.fillRect(0, y, 128, 2);
+      }
+      for (let x = 0; x < 128; x += 6) {
+        c.fillStyle = "rgba(0,0,0,0.05)"; c.fillRect(x, 0, 1, 128);
+      }
+    } else if (kind === "fur") {
+      c.fillStyle = "#b5a694"; c.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 180; i++) {
+        const x = (i * 29) % 128, y = (i * 41) % 128;
+        c.fillStyle = i % 3 === 0 ? "rgba(255,248,236,0.22)" : "rgba(50,35,20,0.25)";
+        c.fillRect(x, y, 2, 10 + (i % 7));
+      }
+    } else if (kind === "magma_stone") {
+      c.fillStyle = "#756a5c"; c.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 40; i++) {
+        c.fillStyle = i % 2 === 0 ? "#5e5346" : "#8c7f6f";
+        c.fillRect((i * 31) % 116, (i * 19) % 116, 18, 14);
+      }
+      c.strokeStyle = "#ffbd42"; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(0, 32); c.lineTo(44, 52); c.lineTo(86, 30); c.lineTo(128, 60); c.stroke();
+      c.beginPath(); c.moveTo(20, 128); c.lineTo(54, 80); c.lineTo(98, 96); c.lineTo(128, 118); c.stroke();
+      c.beginPath(); c.moveTo(64, 0); c.lineTo(50, 46); c.lineTo(76, 86); c.stroke();
+    } else {
+      return null;
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    _pbrCache[kind] = tex;
+    return tex;
+  }
+
+  function makeFurTrim(parent, mat, r = 0.78, y = 1.72, z = -0.05) {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      add(parent, new THREE.ConeGeometry(0.24, 0.56, 5), mat, Math.cos(a) * r, y, Math.sin(a) * r * 0.8 + z, Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.65);
+    }
+  }
+
+  // ==================== 20 AVATAR-FAITHFUL SCULPTED DOTA 2 HEROES ====================
   function createHeroMesh3D(h, shared) {
     if (h.classId === "druid") return buildDruidHero3D(h, shared);
     const g = new THREE.Group();
     const id = h.classId;
     const isRobe = ["pyromancer", "cryomancer", "necromancer", "cleric", "bard", "warlock_h", "shaman_h"].includes(id);
 
-    const skin = matStd(0xe8bf9f, 0.62, 0.04);
-    const iron = matStd(0x7c899c, 0.3, 0.82);
-    const gold = matStd(0xe8c15e, 0.26, 0.88, { emissive: 0x261804 });
-    const leather = matStd(0x5d3d22, 0.78, 0.08);
+    const metalTex = getPbrTex("metal");
+    const fabricTex = getPbrTex("fabric");
+    const furTex = getPbrTex("fur");
+    const magmaTex = getPbrTex("magma_stone");
+
+    const skin = matStd(id === "warlock_h" ? 0xc8b2a8 : id === "shaman_h" ? 0xc48b63 : 0xe6bc9c, 0.6, 0.04);
+    const iron = matStd(0x8390a3, 0.28, 0.84, metalTex ? { map: metalTex, bumpMap: metalTex, bumpScale: 0.06 } : {});
+    const gold = matStd(0xebbf56, 0.24, 0.9, { emissive: 0x261804, ...(metalTex ? { bumpMap: metalTex, bumpScale: 0.04 } : {}) });
+    const leather = matStd(0x5d3d22, 0.78, 0.08, fabricTex ? { bumpMap: fabricTex, bumpScale: 0.05 } : {});
     const wood = matStd(0x6e4828, 0.82, 0.05);
+    const furBrown = matStd(0x6e543a, 0.92, 0.04, furTex ? { map: furTex, bumpMap: furTex, bumpScale: 0.1 } : {});
+    const furWhite = matStd(0xe4ecf5, 0.88, 0.04, furTex ? { map: furTex, bumpMap: furTex, bumpScale: 0.08 } : {});
     const HERO_PALETTES = {
-      paladin:     { body: 0xdce2e8, acc: 0xc99c38, cape: 0x16418f, leg: 0xc8d0da, boot: 0x5c4220, arm: 0xd4dae2, pld: 0xd4a63a },
-      barbarian:   { body: 0xc99573, acc: 0x5c6370, cape: 0x5c1a14, leg: 0x4f3522, boot: 0x3b2618, arm: 0xc99573, pld: 0x4d5460 },
-      assassin:    { body: 0x1a2636, acc: 0x26546b, cape: 0x1b102e, leg: 0x181f2c, boot: 0x142230, arm: 0x1d2d40, pld: 0x265169 },
-      archer:      { body: 0x235933, acc: 0x8a5e32, cape: 0x1b4728, leg: 0x3d2a1a, boot: 0x4a2f1a, arm: 0x265e36, pld: 0x7d552c },
-      sniper:      { body: 0x614026, acc: 0xc4953b, cape: 0x3b2818, leg: 0x30241c, boot: 0x3d2616, arm: 0x593a22, pld: 0x8f6830 },
-      pyromancer:  { body: 0x8f1f14, acc: 0xd99b2e, cape: 0x4d0f0a, leg: 0x3b0c08, boot: 0x2b120e, arm: 0x7d1a10, pld: 0xc98a26 },
-      cryomancer:  { body: 0x1e5c9c, acc: 0xdcebf7, cape: 0x164173, leg: 0x143866, boot: 0xe6f2fa, arm: 0x1f5c9c, pld: 0x7bd3f5 },
-      stormlord:   { body: 0x1f478a, acc: 0xd9ad3c, cape: 0x142e5c, leg: 0x183466, boot: 0x4a3818, arm: 0x1d407d, pld: 0xd9ad3c },
-      necromancer: { body: 0x1b3d30, acc: 0xbac4b8, cape: 0x10241c, leg: 0x12261e, boot: 0x262925, arm: 0x19382c, pld: 0xc2c9be },
-      cleric:      { body: 0xede6cf, acc: 0xe8c15e, cape: 0x806626, leg: 0xdcd4be, boot: 0x705622, arm: 0xebe4cc, pld: 0xf2d16b },
-      bard:        { body: 0x9e2b7a, acc: 0xf0c954, cape: 0x631e53, leg: 0x521844, boot: 0x422416, arm: 0xa63182, pld: 0xe6be4e },
-      templar:     { body: 0xd9dfe8, acc: 0x5ea2ff, cape: 0x263b5e, leg: 0xbfc8d6, boot: 0x4a5568, arm: 0xd4dbe5, pld: 0x7cb4ff },
-      viking:      { body: 0x4f6b7a, acc: 0x85e0ff, cape: 0x213f52, leg: 0x3b4952, boot: 0x473322, arm: 0xc99573, pld: 0x8fb8cc },
-      monk:        { body: 0xd97a2b, acc: 0xffd166, cape: 0x6e3812, leg: 0x9e531b, boot: 0x52341c, arm: 0xe39e6d, pld: 0xffc857 },
-      ranger:      { body: 0x2d633d, acc: 0x9effb5, cape: 0x24472c, leg: 0x3d2e20, boot: 0x47321e, arm: 0x326e44, pld: 0x8a6436 },
-      artillerist: { body: 0x5e4736, acc: 0xff9b4d, cape: 0x522b18, leg: 0x3b2c22, boot: 0x2b2019, arm: 0x6b503c, pld: 0xd9843b },
-      warlock_h:   { body: 0x36142e, acc: 0xff4da6, cape: 0x421132, leg: 0x260c20, boot: 0x24141f, arm: 0x421838, pld: 0xd93884 },
-      geomancer:   { body: 0x6e5a3e, acc: 0xe6c991, cape: 0x4f3e24, leg: 0x4d4030, boot: 0x3b3024, arm: 0x7d684a, pld: 0xb8a178 },
-      shaman_h:    { body: 0x22595e, acc: 0x5cf5e8, cape: 0x164245, leg: 0x183c40, boot: 0x3d2e1f, arm: 0x26656b, pld: 0x66e8d9 },
+      paladin:     { body: 0xe6e4dc, acc: 0xd9ad3c, cape: 0x16418f, leg: 0xd4d8de, boot: 0xc99c38, arm: 0xdfe2e8, pld: 0xdfb446 },
+      barbarian:   { body: 0xc98c68, acc: 0x565e6b, cape: 0x4f2318, leg: 0x4a3220, boot: 0x5c4228, arm: 0xc98c68, pld: 0x4d5460 },
+      assassin:    { body: 0x1a2838, acc: 0x2d647a, cape: 0x26163b, leg: 0x181f2c, boot: 0x193142, arm: 0x1d2f42, pld: 0x2b5d73 },
+      archer:      { body: 0x255e36, acc: 0x8a5e32, cape: 0x1f522d, leg: 0x4a301e, boot: 0x5c3920, arm: 0x28663a, pld: 0x8f6234 },
+      sniper:      { body: 0x694528, acc: 0xd4a442, cape: 0x422c1b, leg: 0x36281e, boot: 0x3d2616, arm: 0x634025, pld: 0x8f6830 },
+      pyromancer:  { body: 0x991e14, acc: 0xe8a832, cape: 0x5c110a, leg: 0x3b0c08, boot: 0x36130e, arm: 0x871c12, pld: 0xd49228 },
+      cryomancer:  { body: 0x215ea8, acc: 0xe8f5ff, cape: 0x18477d, leg: 0x163d6e, boot: 0xeaf4fc, arm: 0x215ea8, pld: 0x8ce2ff },
+      stormlord:   { body: 0x1f4b94, acc: 0xe6b840, cape: 0x143366, leg: 0x193970, boot: 0x5c4218, arm: 0x1e4485, pld: 0xe6b840 },
+      necromancer: { body: 0x1b4234, acc: 0xc8ccb8, cape: 0x122b22, leg: 0x142b22, boot: 0x2b2e28, arm: 0x1a3d30, pld: 0xd4d0be },
+      cleric:      { body: 0xf0ead8, acc: 0xebc358, cape: 0xa8842e, leg: 0xe3dcc8, boot: 0x806024, arm: 0xefe9d6, pld: 0xf2d16b },
+      bard:        { body: 0xa32670, acc: 0xf0c954, cape: 0x5c1d59, leg: 0x4f1747, boot: 0x422416, arm: 0xab2c78, pld: 0xe6be4e },
+      templar:     { body: 0xcbd5e3, acc: 0x4fa4ff, cape: 0x1d3f75, leg: 0xb0bdd0, boot: 0x4a5a70, arm: 0xc4cfe0, pld: 0x214a8c },
+      viking:      { body: 0x46525c, acc: 0x80e4ff, cape: 0x283540, leg: 0x3b444d, boot: 0x543b24, arm: 0xc98c68, pld: 0x5c6975 },
+      monk:        { body: 0xdc7b20, acc: 0xffd15c, cape: 0x75380f, leg: 0xa85212, boot: 0x4d3018, arm: 0xe3a87b, pld: 0xffc857 },
+      ranger:      { body: 0x2d6139, acc: 0x9effb5, cape: 0x224729, leg: 0x3d2e20, boot: 0x47321e, arm: 0x326e44, pld: 0x6e4e2e },
+      artillerist: { body: 0x593d2a, acc: 0xff9b4d, cape: 0x422a1b, leg: 0x36261b, boot: 0x2b1e16, arm: 0x634530, pld: 0xb87638 },
+      warlock_h:   { body: 0x38122b, acc: 0xff4da6, cape: 0x47102f, leg: 0x260c1d, boot: 0x24141e, arm: 0x421633, pld: 0xa82c5c },
+      geomancer:   { body: 0x786852, acc: 0xffc44d, cape: 0x4f4332, leg: 0x524838, boot: 0x42382b, arm: 0x7d6d56, pld: 0x8c7b62 },
+      shaman_h:    { body: 0x1d6870, acc: 0x5cf5e8, cape: 0x154a50, leg: 0x184247, boot: 0x42301f, arm: 0xc48b63, pld: 0x6b4b2e },
     };
     const pal = HERO_PALETTES[id] || { body: h.cls.color, acc: h.cls.accent, cape: h.cls.capeColor, leg: 0x555c66, boot: 0x402a18, arm: h.cls.color, pld: h.cls.color };
 
-    const bodyMat = matStd(pal.body, id === "paladin" ? 0.34 : 0.44, id === "paladin" || id === "assassin" || id === "stormlord" ? 0.62 : (isRobe ? 0.16 : 0.35));
-    const accMat = matStd(pal.acc, 0.34, 0.58);
-    const capeMat = matStd(pal.cape, 0.78, 0.08);
-    const legMat = matStd(pal.leg, 0.48, id === "paladin" ? 0.52 : 0.25);
-    const bootMat = matStd(pal.boot, 0.56, 0.32);
-    const armMat = matStd(pal.arm, 0.44, id === "paladin" ? 0.5 : 0.28);
-    const pldMat = matStd(pal.pld, 0.32, 0.7);
+    const isMetalHero = ["paladin", "templar", "stormlord", "viking"].includes(id);
+    const bodyExtra = id === "geomancer" && magmaTex
+      ? { map: magmaTex, bumpMap: magmaTex, bumpScale: 0.14, emissive: 0x3a2000 }
+      : isMetalHero && metalTex
+        ? { bumpMap: metalTex, bumpScale: 0.05 }
+        : fabricTex
+          ? { bumpMap: fabricTex, bumpScale: 0.05 }
+          : {};
+    const bodyMat = matStd(pal.body, id === "paladin" || id === "templar" ? 0.3 : 0.44, isMetalHero || id === "assassin" ? 0.65 : (isRobe ? 0.18 : 0.32), bodyExtra);
+    const accMat = matStd(pal.acc, 0.3, 0.62);
+    const capeMat = matStd(pal.cape, 0.78, 0.08, fabricTex ? { bumpMap: fabricTex, bumpScale: 0.06 } : {});
+    const legMat = matStd(pal.leg, isMetalHero ? 0.38 : 0.56, isMetalHero ? 0.6 : 0.18);
+    const bootMat = matStd(pal.boot, 0.48, isMetalHero ? 0.5 : 0.25);
+    const armMat = matStd(pal.arm, id === "monk" || id === "barbarian" ? 0.6 : 0.42, isMetalHero ? 0.55 : 0.22);
+    const pldMat = matStd(pal.pld, id === "geomancer" ? 0.8 : 0.3, isMetalHero || id === "assassin" ? 0.74 : 0.45, id === "geomancer" && magmaTex ? { map: magmaTex, bumpMap: magmaTex, bumpScale: 0.12 } : {});
 
-    // Sleek glowing ground selection ring + double aura rim
+    // Sleek glowing ground selection ring
     const selRing = new THREE.Mesh(
       shared.ring,
       new THREE.MeshBasicMaterial({ color: h.isAlly ? 0x52b8ff : 0x5eff88, transparent: true, opacity: 0.9 })
@@ -496,20 +576,20 @@ window.ENFOS = window.ENFOS || {};
     rig.add(upper);
 
     if (isRobe) {
-      // Flowing fluted Lathe mage skirt/robe!
       const skirt = add(rig, lathePts([[1.48, 0.14], [1.28, 0.65], [0.95, 1.25], [0.76, 1.65]], 16), capeMat, 0, 0, 0);
-      add(rig, new THREE.TorusGeometry(1.44, 0.09, 6, 18), gold, 0, 0.22, 0, Math.PI / 2);
+      add(rig, new THREE.TorusGeometry(1.44, 0.09, 6, 18), id === "necromancer" || id === "shaman_h" ? leather : gold, 0, 0.22, 0, Math.PI / 2);
+      if (id === "cryomancer") add(rig, new THREE.TorusGeometry(1.48, 0.13, 7, 18), furWhite, 0, 0.18, 0, Math.PI / 2);
       skirt.castShadow = true;
     } else {
-      // Sculpted armored belt + hanging curved tabard (royal sapphire blue for Paladin!)
-      const tabMat = id === "paladin" ? capeMat : bodyMat;
+      const tabMat = ["paladin", "templar"].includes(id) ? capeMat : id === "archer" || id === "ranger" ? bodyMat : bodyMat;
       add(upper, new THREE.TorusGeometry(0.76, 0.16, 8, 16), leather, 0, 0.06, 0, Math.PI / 2);
-      add(upper, new THREE.OctahedronGeometry(0.24, 0), gold, 0, 0.06, 0.85);
-      add(upper, makeCapePanel(tabMat, 0.96, 1.15), tabMat, 0, 0.02, 0.74, -0.18);
+      add(upper, new THREE.OctahedronGeometry(0.24, 0), id === "geomancer" ? matGlow(0xffc44d, 1.1) : gold, 0, 0.06, 0.85);
+      add(upper, makeCapePanel(tabMat, 0.96, 1.18), tabMat, 0, 0.02, 0.74, -0.18);
+      if (id === "barbarian" || id === "viking") add(upper, new THREE.TorusGeometry(0.82, 0.18, 7, 14), furBrown, 0, -0.08, 0, Math.PI / 2);
     }
 
     // Sculpted hourglass/V-taper armored torso (LatheGeometry — zero cube!)
-    const torsoScaleX = id === "barbarian" || id === "paladin" ? 1.18 : id === "archer" ? 0.92 : 1.02;
+    const torsoScaleX = ["barbarian", "paladin", "templar", "viking", "geomancer"].includes(id) ? 1.2 : ["archer", "cryomancer", "assassin"].includes(id) ? 0.9 : 1.04;
     const torso = add(
       upper,
       lathePts([[0.58, 0.0], [0.54, 0.35], [0.84, 1.12], [0.94, 1.58], [0.72, 1.88], [0.36, 1.98]], 14),
@@ -518,25 +598,28 @@ window.ENFOS = window.ENFOS || {};
     );
     torso.scale.set(torsoScaleX, 1, 0.76);
 
-    // Sculpted Collar / Gorget
-    add(upper, new THREE.TorusGeometry(0.62, 0.14, 7, 14), gold, 0, 1.82, 0, Math.PI / 2);
+    // Collar / Gorget
+    add(upper, new THREE.TorusGeometry(0.62, 0.14, 7, 14), id === "cryomancer" ? furWhite : ["barbarian", "ranger", "viking"].includes(id) ? furBrown : gold, 0, 1.82, 0, Math.PI / 2);
 
-    // Multi-layered Flowing Cape (ripples on run!)
+    // Multi-layered Flowing Cape (ripples on run & cast!)
     const cape = new THREE.Group();
     cape.position.set(0, 1.72, -0.58);
-    add(cape, makeCapePanel(capeMat, 1.72, id === "archer" || id === "paladin" ? 2.95 : 2.55), capeMat, 0, 0, -0.12, 0.24);
+    add(cape, makeCapePanel(capeMat, 1.8, ["archer", "paladin", "bard", "pyromancer", "cryomancer"].includes(id) ? 3.05 : 2.6), capeMat, 0, 0, -0.12, 0.24);
+    if (["pyromancer", "paladin", "cleric", "bard"].includes(id)) {
+      add(cape, makeCapePanel(gold, 1.45, 0.38), gold, 0, -0.02, -0.14, 0.25);
+    }
     upper.add(cape);
 
     // Articulated Arms & Gauntlets
-    const aL = makeArm(upper, -1, 0.92 * torsoScaleX, 1.58, isRobe ? capeMat : armMat, id === "paladin" ? gold : bootMat, pldMat);
-    const aR = makeArm(upper, 1, 0.92 * torsoScaleX, 1.58, isRobe ? capeMat : armMat, id === "paladin" ? gold : bootMat, pldMat);
+    const aL = makeArm(upper, -1, 0.92 * torsoScaleX, 1.58, isRobe ? capeMat : armMat, isMetalHero ? iron : id === "paladin" ? gold : bootMat, pldMat);
+    const aR = makeArm(upper, 1, 0.92 * torsoScaleX, 1.58, isRobe ? capeMat : armMat, isMetalHero ? iron : id === "paladin" ? gold : bootMat, pldMat);
 
     // Head Group (smooth oval skull + neck!)
     const head = new THREE.Group();
     head.position.set(0, 2.48, 0.05);
     upper.add(head);
     add(head, new THREE.CylinderGeometry(0.24, 0.3, 0.42, 10), skin, 0, -0.42, 0);
-    const faceMat = id === "necromancer" ? matStd(0xdde6df, 0.65) : id === "assassin" ? matStd(0x231b38, 0.48, 0.25) : skin;
+    const faceMat = id === "necromancer" ? matStd(0xe4e8df, 0.65) : id === "assassin" ? matStd(0x231b38, 0.48, 0.25) : id === "templar" ? iron : skin;
     const skull = add(head, new THREE.SphereGeometry(0.54, 14, 12), faceMat, 0, 0, 0);
     skull.scale.set(0.92, 1.06, 0.98);
 
@@ -545,7 +628,6 @@ window.ENFOS = window.ENFOS || {};
     wpPivot.position.set(0.02, -0.5, 0.45);
     aR.elbow.add(wpPivot);
 
-    // Orbiting ambient class runes/embers (for mages & enchanted heroes!)
     const orbitGroup = new THREE.Group();
     orbitGroup.position.y = 2.0;
     upper.add(orbitGroup);
@@ -553,235 +635,307 @@ window.ENFOS = window.ENFOS || {};
     let extraOrb = null;
     let bowArrow = null;
     let offPivot = null;
+    let handOrb = null;
+
     if (id === "paladin") {
-      // Royal Sapphire Chest Tabard + Golden Eagle Accent!
-      add(upper, new THREE.BoxGeometry(0.96, 1.52, 0.96), capeMat, 0, 1.02, 0.2);
-      add(upper, new THREE.OctahedronGeometry(0.32, 0), gold, 0, 1.16, 0.7);
+      // Royal Sapphire Chest Tabard + Golden Eagle Crest + Braided Blonde Hair & Beard!
+      add(upper, new THREE.BoxGeometry(0.98, 1.54, 0.98), capeMat, 0, 1.02, 0.2);
+      add(upper, new THREE.OctahedronGeometry(0.32, 0), gold, 0, 1.18, 0.72);
+      for (const sx of [-1, 1]) add(upper, new THREE.ConeGeometry(0.18, 0.68, 4), gold, sx * 0.34, 1.24, 0.68, 0, 0, -sx * 0.95);
       makeAlmondEyes(head, 0xffe478, 0.06, 0.49);
-      // Golden braided hair & neatly trimmed beard (leaving face visible!)
-      add(head, lathePts([[0.56, 0.14], [0.58, 0.36], [0.4, 0.6], [0.05, 0.66]], 12), matStd(0xd9b04c, 0.52, 0.18), 0, 0.06, -0.06);
+      add(head, lathePts([[0.56, 0.14], [0.58, 0.38], [0.42, 0.62], [0.05, 0.68]], 12), matStd(0xd9b04c, 0.52, 0.18), 0, 0.06, -0.06);
       add(head, new THREE.ConeGeometry(0.36, 0.62, 8), matStd(0xc99c38, 0.68), 0, -0.36, 0.26, Math.PI + 0.15);
-      // Sculpted Winged Pauldrons
       for (const side of [-1, 1]) {
-        const wing = add(side < 0 ? aL.shoulder : aR.shoulder, makeWingGeo(1.15, 0.92), gold, side * 0.42, 0.44, -0.15, 0.2, side * -0.85, side * 0.22);
+        const wing = add(side < 0 ? aL.shoulder : aR.shoulder, makeWingGeo(1.28, 1.02), gold, side * 0.42, 0.46, -0.15, 0.2, side * -0.82, side * 0.24);
         wing.scale.setScalar(1.0);
+        add(side < 0 ? aL.elbow : aR.elbow, new THREE.CylinderGeometry(0.24, 0.21, 0.42, 8), gold, 0, -0.25, 0.24, 0.78);
       }
-      // Large Ivory & Gold Sun-Cross Kite Shield facing forward-left (readable from above!)
-      const shd = add(aL.elbow, makeShieldGeo(1.55, 2.25), matStd(0xe8dfd0, 0.34, 0.22), -0.45, -0.15, 0.58, -0.25, -0.35, 0.08);
-      add(shd, new THREE.BoxGeometry(0.24, 1.48, 0.16), gold, 0, 0, 0.1);
-      add(shd, new THREE.BoxGeometry(1.02, 0.24, 0.16), gold, 0, 0.12, 0.1);
-      // Colossal ornate Ivory & Gold Solar Warhammer!
-      add(wpPivot, new THREE.CylinderGeometry(0.1, 0.13, 3.8, 8), wood, 0, 0, 1.35, Math.PI / 2);
-      add(wpPivot, lathePts([[0.36, -0.88], [0.66, -0.62], [0.48, 0], [0.66, 0.62], [0.36, 0.88]], 10), gold, 0, 0, 3.05, 0, 0, Math.PI / 2);
-      add(wpPivot, new THREE.BoxGeometry(0.55, 0.55, 1.05), matGlow(0xfff09e, 1.1), 0, 0, 3.05, 0, 0, 0, false);
-      extraOrb = add(wpPivot, new THREE.OctahedronGeometry(0.32, 0), matGlow(0xffe985, 1.25), 0, 0, 3.78, 0, 0, 0, false);
+      // Large Ivory & Gold Sun-Cross Kite Shield
+      const shd = add(aL.elbow, makeShieldGeo(1.62, 2.32), matStd(0xede5d8, 0.32, 0.22), -0.45, -0.15, 0.58, -0.25, -0.35, 0.08);
+      add(shd, new THREE.BoxGeometry(0.24, 1.56, 0.16), gold, 0, 0, 0.1);
+      add(shd, new THREE.BoxGeometry(1.06, 0.24, 0.16), gold, 0, 0.12, 0.1);
+      add(shd, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xfff09e, 1.1), 0, 0.12, 0.2, 0, 0, 0, false);
+      // Colossal Ivory & Gold Solar Warhammer!
+      add(wpPivot, new THREE.CylinderGeometry(0.1, 0.13, 3.85, 8), wood, 0, 0, 1.35, Math.PI / 2);
+      add(wpPivot, lathePts([[0.38, -0.92], [0.7, -0.64], [0.5, 0], [0.7, 0.64], [0.38, 0.92]], 10), gold, 0, 0, 3.08, 0, 0, Math.PI / 2);
+      add(wpPivot, new THREE.BoxGeometry(0.58, 0.58, 1.1), matGlow(0xfff09e, 1.2), 0, 0, 3.08, 0, 0, 0, false);
+      extraOrb = add(wpPivot, new THREE.OctahedronGeometry(0.32, 0), matGlow(0xffe985, 1.35), 0, 0, 3.84, 0, 0, 0, false);
     } else if (id === "barbarian") {
+      // Bare chest with crimson war-paint stripes + crossed leather harness + spiked iron & SKULL pauldrons!
+      for (const sx of [-1, 1]) {
+        add(upper, new THREE.TorusGeometry(0.95, 0.085, 6, 16), leather, 0, 1.0, 0.02, Math.PI / 2, sx * 0.62, 0);
+        add(upper, new THREE.BoxGeometry(0.45, 0.1, 0.1), matStd(0xb5241c, 0.8), sx * 0.35, 1.25, 0.72, 0, 0, sx * 0.45);
+      }
       makeAlmondEyes(head, 0xffaa42, 0.05, 0.49);
-      add(head, lathePts([[0.58, 0], [0.62, 0.25], [0.42, 0.55], [0.05, 0.62]], 12), iron, 0, 0.06, 0);
-      // Swept curved Viking horns (TubeGeometry!)
+      add(head, lathePts([[0.58, 0], [0.62, 0.25], [0.42, 0.56], [0.05, 0.64]], 12), iron, 0, 0.06, 0);
+      add(head, new THREE.ConeGeometry(0.38, 0.78, 8), matStd(0x2e241c, 0.8), 0, -0.46, 0.26, Math.PI + 0.16);
       for (const sx of [-1, 1]) {
-        add(head, tube([[sx * 0.46, 0.26, 0], [sx * 0.85, 0.45, 0.1], [sx * 1.05, 0.92, 0.24]], 0.12, 10, 7), matStd(0xece2cc, 0.55));
-        add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.ConeGeometry(0.16, 0.72, 7), iron, sx * 0.25, 0.65, 0, 0, 0, -sx * 0.35);
+        add(head, tube([[sx * 0.46, 0.26, 0], [sx * 0.85, 0.45, 0.1], [sx * 1.08, 0.96, 0.24]], 0.12, 10, 7), matStd(0xece2cc, 0.55));
       }
-      // Sculpted Double-Headed Curved Battle Axe
-      add(wpPivot, new THREE.CylinderGeometry(0.11, 0.13, 4.1, 8), wood, 0, 0, 1.55, Math.PI / 2);
-      const b1 = add(wpPivot, makeAxeHeadGeo(), matStd(0xe3ebf5, 0.2, 0.92), 0, 0, 2.95, Math.PI / 2, 0, 0);
-      const b2 = add(wpPivot, makeAxeHeadGeo(), matStd(0xe3ebf5, 0.2, 0.92), 0, 0, 2.95, Math.PI / 2, 0, Math.PI);
-      b1.scale.setScalar(0.95); b2.scale.setScalar(0.95);
+      // Spiked Right Pauldron + White Skull Left Pauldron!
+      for (let i = 0; i < 3; i++) add(aR.shoulder, new THREE.ConeGeometry(0.14, 0.68, 6), iron, 0.2 + i * 0.18, 0.62 - i * 0.1, (i - 1) * 0.22, 0, 0, -0.45);
+      const pSkull = add(aL.shoulder, new THREE.SphereGeometry(0.42, 10, 8), matStd(0xeae4d6, 0.62), -0.34, 0.35, 0.1);
+      add(pSkull, new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0x1a1410 }), -0.14, 0.02, 0.34);
+      add(pSkull, new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0x1a1410 }), 0.14, 0.02, 0.34);
+      // Colossal Double-Headed Fiery Battle Axe
+      add(wpPivot, new THREE.CylinderGeometry(0.11, 0.13, 4.2, 8), wood, 0, 0, 1.55, Math.PI / 2);
+      const b1 = add(wpPivot, makeAxeHeadGeo(), matStd(0xd8e2ec, 0.22, 0.9), 0, 0, 3.0, Math.PI / 2, 0, 0);
+      const b2 = add(wpPivot, makeAxeHeadGeo(), matGlow(0xff6b24, 0.75), 0, 0, 3.0, Math.PI / 2, 0, Math.PI);
+      b1.scale.setScalar(1.0); b2.scale.setScalar(1.0);
     } else if (id === "assassin") {
-      // Exact Phantom Assassin dark obsidian hood, violet scarf veil, cyan eyes & twin curved energy glaives!
+      // Exact Phantom Assassin dark obsidian hood + purple veil + cyan eyes + twin huge crescent glaives!
       makeAlmondEyes(head, 0x7df7ff, 0.08, 0.5, 0.2, 0.14);
-      add(head, lathePts([[0.62, -0.05], [0.68, 0.22], [0.54, 0.58], [0.05, 0.96]], 12), matStd(0x1d1433, 0.58, 0.28), 0, 0.12, -0.1, -0.26);
-      add(head, new THREE.TorusGeometry(0.46, 0.19, 8, 12), matStd(0x281c45, 0.65), 0, -0.22, 0.18, Math.PI / 2 - 0.12);
-      // Sharp asymmetric metallic-teal shoulder blades
+      add(head, lathePts([[0.64, -0.05], [0.7, 0.22], [0.56, 0.6], [0.05, 1.0]], 12), matStd(0x1f1436, 0.58, 0.25), 0, 0.12, -0.1, -0.26);
+      add(head, new THREE.TorusGeometry(0.46, 0.2, 8, 12), matStd(0x2a1c47, 0.65), 0, -0.22, 0.18, Math.PI / 2 - 0.12);
       for (const sx of [-1, 1]) {
-        add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.ConeGeometry(0.32, 1.05, 4), matStd(0x2d5e73, 0.3, 0.8), sx * 0.42, 0.42, 0, 0, 0, -sx * 0.75);
+        add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.ConeGeometry(0.36, 1.18, 4), matStd(0x2f6378, 0.28, 0.82), sx * 0.44, 0.46, 0, 0, 0, -sx * 0.78);
       }
-      // Twin wide curved glowing violet-cyan crescent glaives!
-      const gMat = matGlow(0x9b66ff, 1.05);
-      const edgeMat = matGlow(0x63ecff, 1.25);
-      const g1 = makeSleekSword(wpPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.1, 1);
-      g1.scale.set(1.5, 1.25, 1.25);
-      add(g1, new THREE.TorusGeometry(1.15, 0.06, 5, 16, Math.PI * 0.95), edgeMat, 0, 0, 1.95, Math.PI / 2, 0, 0.2, false);
+      const gMat = matGlow(0x9b66ff, 1.08);
+      const edgeMat = matGlow(0x63ecff, 1.3);
+      const g1 = makeSleekSword(wpPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.15, 1);
+      g1.scale.set(1.55, 1.28, 1.28);
+      add(g1, new THREE.TorusGeometry(1.18, 0.065, 5, 16, Math.PI * 0.95), edgeMat, 0, 0, 1.98, Math.PI / 2, 0, 0.2, false);
       offPivot = new THREE.Group();
       offPivot.position.set(-0.02, -0.5, 0.45);
       aL.elbow.add(offPivot);
-      const g2 = makeSleekSword(offPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.0, 1);
-      g2.scale.set(1.5, 1.25, 1.25);
-      add(g2, new THREE.TorusGeometry(1.1, 0.06, 5, 16, Math.PI * 0.95), edgeMat, 0, 0, 1.9, Math.PI / 2, 0, 0.2, false);
+      const g2 = makeSleekSword(offPivot, gMat, matStd(0x263242, 0.3, 0.8), 3.05, 1);
+      g2.scale.set(1.55, 1.28, 1.28);
+      add(g2, new THREE.TorusGeometry(1.12, 0.065, 5, 16, Math.PI * 0.95), edgeMat, 0, 0, 1.92, Math.PI / 2, 0, 0.2, false);
     } else if (id === "archer") {
+      // Exact portrait Archer: green hood w/ gold trim, sweeping blonde ponytail, leather armor, quiver w/ emerald arrows, ornate recurve bow!
       makeAlmondEyes(head, 0xa8ffc8, 0.06, 0.49);
-      add(head, lathePts([[0.56, 0.0], [0.62, 0.22], [0.46, 0.55], [0.08, 0.85]], 12), capeMat, 0, 0.12, -0.08, -0.28);
-      // Curved golden ponytail (TubeGeometry!)
-      add(head, tube([[0, 0.05, -0.46], [0.1, -0.35, -0.82], [-0.08, -1.05, -0.95]], 0.16, 10, 8), matStd(0xecd47a, 0.58));
+      add(head, lathePts([[0.58, 0.0], [0.64, 0.22], [0.48, 0.56], [0.08, 0.9]], 12), capeMat, 0, 0.12, -0.08, -0.28);
+      add(head, new THREE.TorusGeometry(0.56, 0.05, 5, 14), gold, 0, 0.08, 0.18, Math.PI / 2 - 0.5);
+      add(head, tube([[0, 0.05, -0.46], [0.1, -0.35, -0.82], [-0.08, -1.05, -0.95]], 0.18, 10, 8), matStd(0xefd982, 0.56));
       for (const sx of [-1, 1]) add(head, new THREE.ConeGeometry(0.09, 0.58, 6), skin, sx * 0.58, 0.12, -0.02, 0, 0, -sx * 1.15);
-      // Quiver
-      add(upper, new THREE.CylinderGeometry(0.22, 0.18, 1.65, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
-      // Curved Fantasy Longbow upright in Left Hand (aligned cleanly when bow arm aims forward!)
-      const bow = add(aL.elbow, tube([[0, -1.55, -0.2], [0.22, -0.75, 0.48], [0, 0, 0.62], [0.22, 0.75, 0.48], [0, 1.55, -0.2]], 0.085, 16, 7), wood, -0.08, -0.42, 0.46, 0.62, 0, 0);
-      add(bow, new THREE.CylinderGeometry(0.022, 0.022, 3.0, 4), new THREE.MeshBasicMaterial({ color: 0xeafff0 }), 0, 0, -0.18, 0, 0, 0, false);
+      // Leather chest cuirass & emerald quiver full of feathered arrows
+      add(upper, new THREE.BoxGeometry(0.95, 0.95, 0.85), leather, 0, 1.05, 0.12);
+      const qv = add(upper, new THREE.CylinderGeometry(0.24, 0.18, 1.65, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
+      for (let i = 0; i < 3; i++) add(qv, new THREE.ConeGeometry(0.08, 0.32, 4), matGlow(0x7aff9f, 0.9), (i - 1) * 0.1, 0.98, 0, 0, 0, 0, false);
+      // Gold-trimmed Curved Fantasy Recurve Longbow upright in Left Hand + glowing nocked arrow!
+      const bow = add(aL.elbow, tube([[0, -1.62, -0.24], [0.24, -0.82, 0.52], [0, 0, 0.68], [0.24, 0.82, 0.52], [0, 1.62, -0.24]], 0.095, 16, 7), gold, -0.08, -0.42, 0.46, 0.62, 0, 0);
+      add(bow, new THREE.CylinderGeometry(0.024, 0.024, 3.12, 4), new THREE.MeshBasicMaterial({ color: 0xeafff0 }), 0, 0, -0.18, 0, 0, 0, false);
       bowArrow = new THREE.Group();
-      add(bowArrow, new THREE.CylinderGeometry(0.04, 0.04, 2.35, 6), matGlow(0x9effb5, 0.9), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
-      add(bowArrow, new THREE.ConeGeometry(0.11, 0.36, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.15, Math.PI / 2, 0, 0, false);
+      add(bowArrow, new THREE.CylinderGeometry(0.04, 0.04, 2.35, 6), matGlow(0x9effb5, 1.0), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
+      add(bowArrow, new THREE.ConeGeometry(0.12, 0.4, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.18, Math.PI / 2, 0, 0, false);
       bowArrow.visible = false;
       bow.add(bowArrow);
     } else if (id === "sniper") {
-      makeAlmondEyes(head, 0xffd252, 0.06, 0.49, 0.21, 0.15);
-      // Wide-brimmed sculpted sharpshooter hat
-      add(head, lathePts([[1.12, 0.32], [0.64, 0.42], [0.56, 0.92], [0.25, 1.05]], 14), leather, 0, 0.02, 0);
+      // Wide-brimmed hat w/ golden feather, glowing amber goggles, ammo bandolier, arcane rifle w/ glowing blue crystal scope & coils!
+      makeAlmondEyes(head, 0xffd252, 0.08, 0.54, 0.2, 0.16);
+      for (const sx of [-1, 1]) add(head, new THREE.TorusGeometry(0.16, 0.04, 6, 12), gold, sx * 0.2, 0.08, 0.5, 0, 0, 0);
+      add(head, lathePts([[1.2, 0.32], [0.64, 0.42], [0.56, 0.94], [0.24, 1.08]], 14), leather, 0, 0.02, 0);
+      add(head, tube([[0.42, 0.48, 0.05], [0.78, 0.95, -0.18], [0.96, 1.38, -0.36]], 0.11, 8, 5), matGlow(0xf5c86b, 0.8));
       add(head, tube([[-0.42, -0.18, 0.45], [-0.15, -0.25, 0.56], [0, -0.2, 0.58], [0.15, -0.25, 0.56], [0.42, -0.18, 0.45]], 0.11, 10, 6), matStd(0xb5a48a, 0.8));
-      // Sleek Brass Arcane Rifle with scope & muzzle
-      add(wpPivot, new THREE.CapsuleGeometry(0.14, 1.4, 5, 8), wood, 0, 0.05, 0.65, Math.PI / 2);
-      add(wpPivot, new THREE.CylinderGeometry(0.09, 0.12, 3.3, 10), iron, 0, 0.14, 2.45, Math.PI / 2);
-      add(wpPivot, new THREE.CylinderGeometry(0.12, 0.1, 1.05, 10), gold, 0, 0.42, 1.75, Math.PI / 2);
+      // Diagonal brass ammo bandolier
+      add(upper, new THREE.TorusGeometry(0.95, 0.09, 6, 16), gold, 0, 1.02, 0.04, Math.PI / 2, 0.62, 0);
+      // Long Arcane Wood & Brass Rifle w/ Blue Crystal Scope & Glowing Coils!
+      add(wpPivot, new THREE.CapsuleGeometry(0.15, 1.45, 5, 8), wood, 0, 0.05, 0.7, Math.PI / 2);
+      add(wpPivot, new THREE.CylinderGeometry(0.095, 0.125, 3.55, 10), iron, 0, 0.14, 2.5, Math.PI / 2);
+      add(wpPivot, new THREE.CylinderGeometry(0.13, 0.11, 1.15, 10), gold, 0, 0.46, 1.78, Math.PI / 2);
+      add(wpPivot, new THREE.OctahedronGeometry(0.18, 0), matGlow(0x5ecfff, 1.35), 0, 0.46, 2.38, 0, 0, 0, false);
+      for (const zc of [2.6, 3.05, 3.45]) add(wpPivot, new THREE.TorusGeometry(0.22, 0.04, 5, 14), matGlow(0x63d8ff, 1.25), 0, 0.14, zc, 0, 0, 0, false);
     } else if (id === "pyromancer") {
+      // Blazing spiked flame hair, tall crimson-gold standing collar, giant trident crescent sun-fire staff & orbiting embers!
       makeAlmondEyes(head, 0xfff07a, 0.06, 0.49);
-      // Sculpted flame hair crown & high collar
-      add(upper, new THREE.TorusGeometry(0.72, 0.18, 7, 14, Math.PI * 1.15), matGlow(0xff6b1f, 0.55), 0, 2.02, -0.12, 0.5, Math.PI, Math.PI);
-      add(head, tube([[0, 0.42, -0.1], [0.06, 0.85, -0.32], [-0.08, 1.32, -0.62]], 0.22, 10, 7), matGlow(0xff8424, 0.88));
-      extraOrb = makeOrnateStaff(wpPivot, wood, gold, matGlow(0xff7824, 1.35)).orb;
-      // 3 Orbiting Fire Embers!
+      add(upper, new THREE.TorusGeometry(0.84, 0.22, 7, 14, Math.PI * 1.22), gold, 0, 2.1, -0.18, 0.45, Math.PI, Math.PI);
+      for (let i = 0; i < 5; i++) {
+        const ax = (i - 2) * 0.22;
+        add(head, tube([[ax, 0.35, -0.05], [ax * 1.4, 0.92, -0.25], [ax * 0.8, 1.48 - Math.abs(i - 2) * 0.18, -0.52]], 0.16, 8, 6), matGlow(i % 2 === 0 ? 0xff7020 : 0xffb32c, 1.1));
+      }
+      for (const sx of [-1, 1]) add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.ConeGeometry(0.28, 1.0, 4), gold, sx * 0.55, 0.42, 0, 0, 0, -sx * 1.1);
+      extraOrb = makeOrnateStaff(wpPivot, wood, gold, matGlow(0xff8c24, 1.5)).orb;
+      handOrb = add(aL.elbow, new THREE.OctahedronGeometry(0.26, 1), matGlow(0xff9924, 1.45), 0, -0.46, 0.65, 0, 0, 0, false);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xff8c2b, 1.3), Math.cos(a) * 1.6, 0.2, Math.sin(a) * 1.6, 0, 0, 0, false);
+        add(orbitGroup, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xff8c2b, 1.35), Math.cos(a) * 1.65, 0.25, Math.sin(a) * 1.65, 0, 0, 0, false);
       }
     } else if (id === "cryomancer") {
+      // White-fur-trimmed hood, ice crystal crown, spiky glacial shoulders, crystalline ice staff!
       makeAlmondEyes(head, 0x94f0ff, 0.06, 0.49);
-      add(head, lathePts([[0.64, -0.05], [0.68, 0.25], [0.46, 0.58], [0.05, 0.72]], 14), matStd(0xe8f6ff, 0.42, 0.15), 0, 0.08, -0.1);
-      add(head, new THREE.OctahedronGeometry(0.26, 0), matGlow(0x7be8ff, 1.15), 0, 0.65, 0.36, 0, 0, 0, false);
-      extraOrb = makeOrnateStaff(wpPivot, matStd(0x8bc0e0, 0.25, 0.65), matStd(0xd8f4ff, 0.2, 0.7), matGlow(0x7be8ff, 1.35)).orb;
+      add(head, lathePts([[0.64, -0.05], [0.68, 0.25], [0.46, 0.6], [0.05, 0.82]], 14), matStd(0xdceeff, 0.42, 0.15), 0, 0.08, -0.1);
+      add(head, new THREE.TorusGeometry(0.56, 0.09, 6, 14), furWhite, 0, 0.12, 0.16, Math.PI / 2 - 0.5);
+      for (let i = 0; i < 3; i++) add(head, new THREE.ConeGeometry(0.11, 0.52 - Math.abs(i - 1) * 0.14, 5), matGlow(0x88f0ff, 1.3), (i - 1) * 0.22, 0.68, 0.26, 0.18, 0, (i - 1) * -0.25, false);
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 2; k++) add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.ConeGeometry(0.18, 0.85, 4), matGlow(0x7be8ff, 0.95), sx * (0.3 + k * 0.22), 0.54 - k * 0.1, k * 0.18 - 0.08, 0, 0, -sx * (0.4 + k * 0.4), false);
+      }
+      extraOrb = makeOrnateStaff(wpPivot, matStd(0x8bc0e0, 0.25, 0.65), matStd(0xd8f4ff, 0.2, 0.7), matGlow(0x7be8ff, 1.45)).orb;
+      handOrb = add(aL.elbow, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xa8f4ff, 1.35), 0, -0.46, 0.65, 0, 0, 0, false);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.22, 0), matGlow(0x8ee8ff, 1.15), Math.cos(a) * 1.65, 0.3, Math.sin(a) * 1.65, 0, 0, 0, false);
+        add(orbitGroup, new THREE.OctahedronGeometry(0.22, 0), matGlow(0x8ee8ff, 1.2), Math.cos(a) * 1.7, 0.3, Math.sin(a) * 1.7, 0, 0, 0, false);
       }
     } else if (id === "stormlord") {
-      makeAlmondEyes(head, 0xfff070, 0.06, 0.49);
-      add(head, new THREE.TorusGeometry(0.52, 0.1, 6, 12), gold, 0, 0.42, 0, Math.PI / 2);
-      add(head, new THREE.ConeGeometry(0.45, 0.68, 8), matStd(0xedf2ff, 0.65), 0, -0.45, 0.22, Math.PI + 0.18);
-      extraOrb = makeOrnateStaff(wpPivot, gold, iron, matGlow(0xffe45c, 1.4)).orb;
+      // Golden crown, sweeping silver hair & braided beard, navy-gold lightning plate, trident staff & crackling storm orbs!
+      makeAlmondEyes(head, 0xa8f0ff, 0.06, 0.49);
+      add(head, lathePts([[0.58, 0.06], [0.62, 0.3], [0.46, 0.55], [0.05, 0.62]], 12), matStd(0xdce2ec, 0.62), 0, 0.08, -0.14);
+      add(head, new THREE.TorusGeometry(0.5, 0.1, 6, 12), gold, 0, 0.44, 0, Math.PI / 2);
+      for (let i = 0; i < 3; i++) add(head, new THREE.ConeGeometry(0.1, 0.42, 4), gold, (i - 1) * 0.26, 0.65, 0.36);
+      add(head, new THREE.ConeGeometry(0.46, 0.78, 8), matStd(0xedf2ff, 0.65), 0, -0.48, 0.24, Math.PI + 0.18);
+      extraOrb = makeOrnateStaff(wpPivot, gold, iron, matGlow(0xffe45c, 1.5)).orb;
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.SphereGeometry(0.18, 8, 6), matGlow(0x8fd2ff, 1.35), Math.cos(a) * 1.6, 0.4, Math.sin(a) * 1.6, 0, 0, 0, false);
+        const orb = add(orbitGroup, new THREE.SphereGeometry(0.24, 10, 8), matGlow(0x6ad6ff, 1.4), Math.cos(a) * 1.85, 0.45 + i * 0.2, Math.sin(a) * 1.85, 0, 0, 0, false);
+        add(orb, new THREE.TorusGeometry(0.32, 0.03, 4, 12), gold, 0, 0, 0, i, 0, 0, false);
       }
     } else if (id === "necromancer") {
-      makeAlmondEyes(head, 0x56ff9e, 0.08, 0.5, 0.2, 0.14);
-      add(head, lathePts([[0.64, -0.02], [0.7, 0.22], [0.54, 0.6], [0.05, 1.05]], 12), matStd(0x132b23, 0.85), 0, 0.1, -0.14, -0.3);
-      // Curved bone scythe-staff!
-      extraOrb = makeOrnateStaff(wpPivot, matStd(0x4a574f, 0.78), matStd(0xdce6dc, 0.55), matGlow(0x4aff9e, 1.25)).orb;
-      add(wpPivot, makeScytheBladeGeo(2.0), matStd(0xc6f2d9, 0.28, 0.75), 0, 3.1, 1.05, 0, Math.PI / 2, 0);
+      // Tattered emerald hood, white skull face, iconic RIB-BONE pauldrons, massive bone grim scythe w/ neon-green soul gem!
+      makeAlmondEyes(head, 0x56ff9e, 0.08, 0.5, 0.2, 0.15);
+      add(head, lathePts([[0.64, -0.02], [0.7, 0.22], [0.54, 0.62], [0.05, 1.08]], 12), matStd(0x132b23, 0.85), 0, 0.1, -0.14, -0.3);
+      for (const sx of [-1, 1]) {
+        for (let r = 0; r < 3; r++) add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.TorusGeometry(0.32, 0.07, 5, 10, Math.PI), matStd(0xdcd6c4, 0.65), sx * (0.28 + r * 0.16), 0.24, (r - 1) * 0.22, 0, Math.PI / 2, -sx * 0.35);
+      }
+      extraOrb = makeOrnateStaff(wpPivot, matStd(0x4a574f, 0.78), matStd(0xdce6dc, 0.55), matGlow(0x4aff9e, 1.45)).orb;
+      add(wpPivot, makeScytheBladeGeo(2.25), matStd(0xd6f5e4, 0.26, 0.78), 0, 3.15, 1.05, 0, Math.PI / 2, 0);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.SphereGeometry(0.18, 8, 6), matGlow(0x52ffa8, 1.2), Math.cos(a) * 1.65, 0.2, Math.sin(a) * 1.65, 0, 0, 0, false);
+        add(orbitGroup, new THREE.SphereGeometry(0.2, 8, 6), matGlow(0x52ffa8, 1.3), Math.cos(a) * 1.7, 0.25, Math.sin(a) * 1.7, 0, 0, 0, false);
       }
     } else if (id === "cleric") {
+      // Floating radiant golden halo, silver-white hair & beard, ivory-gold sun-emblem pauldrons, giant Sun-Star staff!
       makeAlmondEyes(head, 0xfff5a8, 0.06, 0.49);
-      add(head, new THREE.TorusGeometry(0.68, 0.065, 6, 18), matGlow(0xffe87a, 1.3), 0, 0.42, -0.25, 0.35, 0, 0, false);
+      add(head, new THREE.TorusGeometry(0.76, 0.065, 6, 20), matGlow(0xffe87a, 1.45), 0, 0.56, -0.22, 0.42, 0, 0, false);
       add(head, lathePts([[0.58, 0.0], [0.56, 0.35], [0.35, 0.65], [0.05, 0.72]], 12), matStd(0xede6cf, 0.5), 0, 0.08, -0.05);
-      extraOrb = makeOrnateStaff(wpPivot, gold, matStd(0xfff5cf, 0.3, 0.7), matGlow(0xffe87a, 1.4)).orb;
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.2, 0), matGlow(0xfff09e, 1.25), Math.cos(a) * 1.65, 0.35, Math.sin(a) * 1.65, 0, 0, 0, false);
-      }
-    } else if (id === "bard") {
-      makeAlmondEyes(head, 0xffd1f0, 0.06, 0.49);
-      add(head, lathePts([[0.78, 0.25], [0.56, 0.38], [0.46, 0.78], [0.1, 0.92]], 12), capeMat, 0, 0.04, -0.06, -0.18);
-      add(head, tube([[0.38, 0.55, 0.1], [0.68, 0.95, -0.15], [0.85, 1.25, -0.35]], 0.09, 8, 5), matGlow(0xffe07a, 1.0));
-      extraOrb = makeOrnateStaff(wpPivot, wood, gold, matGlow(0xff78dc, 1.35)).orb;
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.TorusGeometry(0.2, 0.05, 5, 12), matGlow(i % 2 === 0 ? 0xff78dc : 0xffe07a, 1.25), Math.cos(a) * 1.65, 0.3, Math.sin(a) * 1.65, 0.6, a, 0, false);
-      }
-    } else if (id === "templar") {
-      makeAlmondEyes(head, 0x8cc4ff, 0.06, 0.49);
-      add(head, lathePts([[0.6, -0.05], [0.62, 0.35], [0.42, 0.65], [0.05, 0.72]], 12), iron, 0, 0.08, 0);
-      add(head, new THREE.BoxGeometry(0.14, 0.45, 0.75), matGlow(0x7fb4ff, 0.9), 0, 0.68, 0.05);
-      const shd = add(aL.elbow, makeShieldGeo(1.65, 2.4), iron, -0.45, -0.15, 0.58, -0.22, -0.35, 0.06);
-      add(shd, new THREE.BoxGeometry(0.22, 1.55, 0.16), matGlow(0x7fb4ff, 1.0), 0, 0, 0.1);
-      add(wpPivot, new THREE.CylinderGeometry(0.1, 0.12, 3.6, 8), iron, 0, 0, 1.3, Math.PI / 2);
-      add(wpPivot, lathePts([[0.34, -0.78], [0.62, -0.52], [0.46, 0], [0.62, 0.52], [0.34, 0.78]], 10), gold, 0, 0, 2.95, 0, 0, Math.PI / 2);
-      extraOrb = add(wpPivot, new THREE.OctahedronGeometry(0.3, 0), matGlow(0xa8d4ff, 1.25), 0, 0, 3.6, 0, 0, 0, false);
-    } else if (id === "viking") {
-      makeAlmondEyes(head, 0x9be6ff, 0.05, 0.49);
-      add(head, lathePts([[0.6, 0], [0.64, 0.28], [0.42, 0.55], [0.05, 0.6]], 12), iron, 0, 0.06, 0);
-      add(head, new THREE.ConeGeometry(0.42, 0.68, 8), matStd(0xd99e52, 0.72), 0, -0.44, 0.24, Math.PI + 0.15);
-      for (const sx of [-1, 1]) {
-        add(head, tube([[sx * 0.46, 0.26, 0], [sx * 0.88, 0.5, 0.1], [sx * 1.12, 0.98, 0.26]], 0.12, 10, 7), matStd(0xece2cc, 0.52));
-      }
-      add(wpPivot, new THREE.CylinderGeometry(0.11, 0.13, 4.1, 8), wood, 0, 0, 1.55, Math.PI / 2);
-      const b1 = add(wpPivot, makeAxeHeadGeo(), matGlow(0x85e0ff, 0.85), 0, 0, 2.95, Math.PI / 2, 0, 0);
-      const b2 = add(wpPivot, makeAxeHeadGeo(), matStd(0xdcf0fa, 0.2, 0.9), 0, 0, 2.95, Math.PI / 2, 0, Math.PI);
-      b1.scale.setScalar(0.95); b2.scale.setScalar(0.95);
-    } else if (id === "monk") {
-      makeAlmondEyes(head, 0xffe285, 0.06, 0.49);
-      add(head, new THREE.TorusGeometry(0.54, 0.08, 6, 14), gold, 0, 0.25, 0, Math.PI / 2);
+      add(head, new THREE.ConeGeometry(0.38, 0.68, 8), matStd(0xdcd6c8, 0.68), 0, -0.38, 0.26, Math.PI + 0.16);
+      for (const sx of [-1, 1]) add(sx < 0 ? aL.shoulder : aR.shoulder, new THREE.CylinderGeometry(0.26, 0.26, 0.12, 10), gold, sx * 0.34, 0.18, 0.45, Math.PI / 2);
+      extraOrb = makeOrnateStaff(wpPivot, gold, matStd(0xfff5cf, 0.25, 0.78), matGlow(0xffe87a, 1.55)).orb;
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        add(upper, new THREE.SphereGeometry(0.22, 8, 6), matGlow(0xffcf54, 0.8), Math.cos(a) * 0.78, 1.85, Math.sin(a) * 0.65, 0, 0, 0, false);
+        add(wpPivot, new THREE.ConeGeometry(0.11, 0.65, 4), gold, Math.cos(a) * 0.85, 3.35 + Math.sin(a) * 0.85, 1.08, 0, 0, a - Math.PI / 2);
       }
-      add(wpPivot, new THREE.SphereGeometry(0.32, 10, 8), matGlow(0xffd166, 1.3), 0, 0, 0.5, 0, 0, 0, false);
-      add(aL.elbow, new THREE.SphereGeometry(0.32, 10, 8), matGlow(0xffd166, 1.3), 0, -0.45, 0.55, 0, 0, 0, false);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.19, 0), matGlow(0xffbe5c, 1.2), Math.cos(a) * 1.55, 0.2, Math.sin(a) * 1.55, 0, 0, 0, false);
+        add(orbitGroup, new THREE.OctahedronGeometry(0.2, 0), matGlow(0xfff09e, 1.3), Math.cos(a) * 1.65, 0.35, Math.sin(a) * 1.65, 0, 0, 0, false);
       }
-    } else if (id === "ranger") {
-      makeAlmondEyes(head, 0x9effb5, 0.06, 0.49);
-      add(head, lathePts([[0.58, 0.0], [0.64, 0.24], [0.46, 0.58], [0.06, 0.9]], 12), capeMat, 0, 0.12, -0.08, -0.26);
-      add(upper, new THREE.CylinderGeometry(0.24, 0.18, 1.7, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
-      const bow = add(aL.elbow, tube([[0, -1.65, -0.2], [0.24, -0.8, 0.5], [0, 0, 0.66], [0.24, 0.8, 0.5], [0, 1.65, -0.2]], 0.095, 16, 7), wood, -0.08, -0.42, 0.46, 0.62, 0, 0);
-      add(bow, new THREE.CylinderGeometry(0.025, 0.025, 3.15, 4), new THREE.MeshBasicMaterial({ color: 0xd9ffc2 }), 0, 0, -0.18, 0, 0, 0, false);
-      bowArrow = new THREE.Group();
-      add(bowArrow, new THREE.CylinderGeometry(0.045, 0.045, 2.35, 6), matGlow(0x9effb5, 0.95), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
-      add(bowArrow, new THREE.ConeGeometry(0.12, 0.38, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.15, Math.PI / 2, 0, 0, false);
-      bowArrow.visible = false;
-      bow.add(bowArrow);
-    } else if (id === "artillerist") {
-      makeAlmondEyes(head, 0xffd166, 0.06, 0.49);
-      add(head, lathePts([[0.64, 0.0], [0.66, 0.3], [0.44, 0.6], [0.1, 0.72]], 12), leather, 0, 0.08, 0);
-      add(head, new THREE.BoxGeometry(0.86, 0.24, 0.28), matGlow(0xff9b4d, 0.8), 0, 0.16, 0.48);
-      add(wpPivot, new THREE.CylinderGeometry(0.26, 0.32, 3.6, 12), iron, 0, 0.12, 2.1, Math.PI / 2);
-      add(wpPivot, new THREE.TorusGeometry(0.28, 0.06, 6, 14), gold, 0, 0.12, 3.7, 0, 0, 0);
-      add(wpPivot, new THREE.SphereGeometry(0.22, 8, 6), matGlow(0xff7824, 1.3), 0, 0.12, 3.85, 0, 0, 0, false);
-    } else if (id === "warlock_h") {
-      makeAlmondEyes(head, 0xff66b8, 0.06, 0.49);
-      for (const sx of [-1, 1]) {
-        add(head, tube([[sx * 0.34, 0.32, 0], [sx * 0.72, 0.85, -0.08], [sx * 0.56, 1.35, 0.22]], 0.11, 10, 6), matStd(0x260c20, 0.7));
-      }
-      extraOrb = makeOrnateStaff(wpPivot, matStd(0x2b1224, 0.7), gold, matGlow(0xff4da6, 1.45)).orb;
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xff4da6, 1.35), Math.cos(a) * 1.65, 0.25, Math.sin(a) * 1.65, 0, 0, 0, false);
-      }
-    } else if (id === "geomancer") {
-      makeAlmondEyes(head, 0xffe8a6, 0.06, 0.49);
-      add(head, new THREE.DodecahedronGeometry(0.58, 0), matStd(0x8a7252, 0.85, 0.1), 0, 0.15, -0.08);
-      extraOrb = makeOrnateStaff(wpPivot, wood, matStd(0x8a7252, 0.8), matGlow(0xe6c991, 1.25)).orb;
+    } else if (id === "bard") {
+      // Wide plum cavalier hat w/ huge purple-gold feather, sculpted golden LUTE & floating musical rings!
+      makeAlmondEyes(head, 0xffd1f0, 0.06, 0.49);
+      add(head, lathePts([[0.95, 0.25], [0.58, 0.38], [0.48, 0.8], [0.1, 0.94]], 14), capeMat, 0, 0.04, -0.06, -0.18);
+      add(head, tube([[0.38, 0.55, 0.1], [0.76, 1.05, -0.15], [0.96, 1.48, -0.35]], 0.12, 8, 5), matGlow(0xff80e0, 1.15));
+      // Sculpted Golden Wooden Lute strapped across right side + floating pink/gold note orbs!
+      const lute = new THREE.Group();
+      lute.position.set(0.0, 0.45, 0.85);
+      lute.rotation.set(0.35, 0.15, -0.75);
+      add(lute, new THREE.SphereGeometry(0.75, 10, 8), gold, 0, 0, 0).scale.set(0.88, 1.12, 0.42);
+      add(lute, new THREE.CylinderGeometry(0.24, 0.24, 0.36, 10), matGlow(0xff70d8, 1.2), 0, 0.1, 0.22, Math.PI / 2, 0, 0, false);
+      add(lute, new THREE.BoxGeometry(0.22, 1.85, 0.14), wood, 0, 1.38, 0.04);
+      wpPivot.add(lute);
+      extraOrb = lute;
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        add(orbitGroup, new THREE.DodecahedronGeometry(0.26, 0), matStd(0xb8a178, 0.82), Math.cos(a) * 1.75, 0.2 + (i % 2) * 0.35, Math.sin(a) * 1.75);
+        add(orbitGroup, new THREE.TorusGeometry(0.22, 0.055, 5, 12), matGlow(i % 2 === 0 ? 0xff78dc : 0xffe07a, 1.35), Math.cos(a) * 1.75, 0.3 + (i % 2) * 0.4, Math.sin(a) * 1.75, 0.6, a, 0, false);
+      }
+    } else if (id === "templar") {
+      // Closed silver greathelm w/ glowing cyan T-visor, lion-embossed blue-gold pauldrons, rune heater shield & blue warhammer!
+      makeAlmondEyes(head, 0x80e4ff, 0.06, 0.5, 0.19, 0.15);
+      add(head, lathePts([[0.62, -0.18], [0.64, 0.35], [0.46, 0.68], [0.05, 0.78]], 12), iron, 0, 0.08, 0);
+      add(head, new THREE.BoxGeometry(0.14, 0.5, 0.85), matGlow(0x63c8ff, 1.05), 0, 0.72, 0.05);
+      add(head, new THREE.BoxGeometry(0.68, 0.12, 0.16), matGlow(0x75e0ff, 1.35), 0, 0.08, 0.54, 0, 0, 0, false);
+      const shd = add(aL.elbow, makeShieldGeo(1.7, 2.48), iron, -0.45, -0.15, 0.58, -0.22, -0.35, 0.06);
+      add(shd, new THREE.BoxGeometry(0.24, 1.65, 0.16), matGlow(0x52c8ff, 1.25), 0, 0, 0.1, 0, 0, 0, false);
+      add(shd, new THREE.BoxGeometry(1.12, 0.22, 0.16), gold, 0, 0.2, 0.1);
+      add(wpPivot, new THREE.CylinderGeometry(0.1, 0.12, 3.65, 8), iron, 0, 0, 1.3, Math.PI / 2);
+      add(wpPivot, lathePts([[0.36, -0.82], [0.64, -0.54], [0.48, 0], [0.64, 0.54], [0.36, 0.82]], 10), gold, 0, 0, 2.98, 0, 0, Math.PI / 2);
+      extraOrb = add(wpPivot, new THREE.OctahedronGeometry(0.32, 0), matGlow(0x80dcff, 1.35), 0, 0, 3.65, 0, 0, 0, false);
+    } else if (id === "viking") {
+      // Horned Nordic helmet, fiery red braided beard, wolf-fur mantle & glowing cyan-rune bearded frost axe!
+      makeAlmondEyes(head, 0x9be6ff, 0.05, 0.49);
+      add(head, lathePts([[0.62, 0], [0.66, 0.28], [0.44, 0.58], [0.05, 0.64]], 12), iron, 0, 0.06, 0);
+      add(head, new THREE.ConeGeometry(0.46, 0.82, 8), matStd(0xc96c30, 0.72), 0, -0.46, 0.26, Math.PI + 0.15);
+      for (const sx of [-1, 1]) {
+        add(head, tube([[sx * 0.46, 0.26, 0], [sx * 0.88, 0.52, 0.1], [sx * 1.16, 1.02, 0.26]], 0.13, 10, 7), matStd(0xece2cc, 0.52));
+      }
+      makeFurTrim(upper, furBrown, 0.96, 1.66, -0.08);
+      add(wpPivot, new THREE.CylinderGeometry(0.11, 0.13, 4.15, 8), wood, 0, 0, 1.55, Math.PI / 2);
+      const b1 = add(wpPivot, makeAxeHeadGeo(), matGlow(0x80e4ff, 1.05), 0, 0, 2.95, Math.PI / 2, 0, 0);
+      b1.scale.setScalar(1.18);
+    } else if (id === "monk") {
+      // Bald warrior w/ golden sun forehead mark, iconic giant golden solar beads necklace & blazing golden ki fists!
+      makeAlmondEyes(head, 0xffe285, 0.06, 0.49);
+      add(head, new THREE.TorusGeometry(0.32, 0.04, 5, 10, Math.PI), gold, 0, 0.34, 0.38, 0, 0, 0);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        add(upper, new THREE.SphereGeometry(0.24, 8, 6), gold, Math.cos(a) * 0.84, 1.78, Math.sin(a) * 0.68);
+      }
+      add(wpPivot, new THREE.SphereGeometry(0.36, 10, 8), matGlow(0xffd166, 1.45), 0, 0, 0.52, 0, 0, 0, false);
+      handOrb = add(aL.elbow, new THREE.SphereGeometry(0.36, 10, 8), matGlow(0xffd166, 1.45), 0, -0.45, 0.58, 0, 0, 0, false);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        add(orbitGroup, new THREE.OctahedronGeometry(0.2, 0), matGlow(0xffbe5c, 1.3), Math.cos(a) * 1.6, 0.25, Math.sin(a) * 1.6, 0, 0, 0, false);
+      }
+    } else if (id === "ranger") {
+      // Rugged green hood, bearded face, wolf-fur mantle, quiver w/ emerald arrows, rune-carved recurve bow + spirit arrow!
+      makeAlmondEyes(head, 0x9effb5, 0.06, 0.49);
+      add(head, lathePts([[0.58, 0.0], [0.64, 0.24], [0.46, 0.58], [0.06, 0.92]], 12), capeMat, 0, 0.12, -0.08, -0.26);
+      add(head, new THREE.ConeGeometry(0.34, 0.55, 8), matStd(0x6b5038, 0.78), 0, -0.34, 0.28, Math.PI + 0.14);
+      makeFurTrim(upper, furBrown, 0.94, 1.68, -0.06);
+      const qv = add(upper, new THREE.CylinderGeometry(0.24, 0.18, 1.7, 8), leather, -0.36, 1.35, -0.72, 0.16, 0, -0.42);
+      for (let i = 0; i < 3; i++) add(qv, new THREE.ConeGeometry(0.08, 0.34, 4), matGlow(0x7aff9f, 0.95), (i - 1) * 0.1, 0.98, 0, 0, 0, 0, false);
+      const bow = add(aL.elbow, tube([[0, -1.66, -0.24], [0.24, -0.82, 0.52], [0, 0, 0.68], [0.24, 0.82, 0.52], [0, 1.66, -0.24]], 0.1, 16, 7), wood, -0.08, -0.42, 0.46, 0.62, 0, 0);
+      add(bow, new THREE.CylinderGeometry(0.025, 0.025, 3.16, 4), new THREE.MeshBasicMaterial({ color: 0xd9ffc2 }), 0, 0, -0.18, 0, 0, 0, false);
+      bowArrow = new THREE.Group();
+      add(bowArrow, new THREE.CylinderGeometry(0.045, 0.045, 2.38, 6), matGlow(0x9effb5, 1.05), 0, 0, 0.9, Math.PI / 2, 0, 0, false);
+      add(bowArrow, new THREE.ConeGeometry(0.12, 0.4, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 2.18, Math.PI / 2, 0, 0, false);
+      bowArrow.visible = false;
+      bow.add(bowArrow);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        add(orbitGroup, new THREE.OctahedronGeometry(0.18, 0), matGlow(0x6affb8, 1.2), Math.cos(a) * 1.75, 0.2, Math.sin(a) * 1.75, 0, 0, 0, false);
+      }
+    } else if (id === "artillerist") {
+      // Leather aviator cap w/ glowing amber goggles, grenade chest bandolier, heavy brass shoulder cannon bazooka!
+      makeAlmondEyes(head, 0xffc452, 0.12, 0.52, 0.2, 0.16);
+      for (const sx of [-1, 1]) add(head, new THREE.TorusGeometry(0.16, 0.04, 6, 12), gold, sx * 0.2, 0.14, 0.5);
+      add(head, lathePts([[0.64, 0.0], [0.66, 0.3], [0.44, 0.6], [0.1, 0.72]], 12), leather, 0, 0.08, 0);
+      add(head, new THREE.ConeGeometry(0.38, 0.6, 8), matStd(0x7d7268, 0.8), 0, -0.36, 0.26, Math.PI + 0.15);
+      for (let i = 0; i < 3; i++) add(upper, new THREE.CylinderGeometry(0.09, 0.09, 0.32, 6), iron, -0.32 + i * 0.24, 1.15 - i * 0.14, 0.74, 0, 0, 0.45);
+      add(wpPivot, new THREE.CylinderGeometry(0.28, 0.34, 3.85, 12), iron, 0, 0.18, 2.0, Math.PI / 2);
+      add(wpPivot, new THREE.TorusGeometry(0.31, 0.065, 6, 14), gold, 0, 0.18, 3.8, 0, 0, 0);
+      add(wpPivot, new THREE.SphereGeometry(0.24, 8, 6), matGlow(0xff6b1a, 1.5), 0, 0.18, 3.92, 0, 0, 0, false);
+    } else if (id === "warlock_h") {
+      // Tattered plum hood, curved ram demon horns, glowing magenta eyes, blazing Chaos Rune Sphere floating above hand!
+      makeAlmondEyes(head, 0xff5ca8, 0.06, 0.49);
+      add(head, lathePts([[0.64, -0.02], [0.7, 0.24], [0.54, 0.6], [0.05, 0.98]], 12), capeMat, 0, 0.1, -0.1, -0.26);
+      for (const sx of [-1, 1]) {
+        add(head, tube([[sx * 0.38, 0.34, 0], [sx * 0.82, 0.88, -0.1], [sx * 0.62, 1.42, 0.22]], 0.13, 10, 6), matStd(0x2e1f26, 0.65));
+      }
+      extraOrb = makeOrnateStaff(wpPivot, matStd(0x2b1224, 0.7), gold, matGlow(0xff4da6, 1.55)).orb;
+      handOrb = add(aL.elbow, new THREE.SphereGeometry(0.34, 12, 10), matGlow(0xff4da6, 1.55), 0, -0.45, 0.72, 0, 0, 0, false);
+      add(handOrb, new THREE.TorusGeometry(0.55, 0.04, 5, 16), matGlow(0xffb8e6, 1.3), 0, 0, 0, 0.6, 0.4, 0, false);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        add(orbitGroup, new THREE.OctahedronGeometry(0.24, 0), matGlow(0xff4da6, 1.4), Math.cos(a) * 1.7, 0.28, Math.sin(a) * 1.7, 0, 0, 0, false);
+      }
+    } else if (id === "geomancer") {
+      // Jagged stone-gold crown, grizzled beard, magma-cracked granite armor, glowing amber crystal cluster staff & orbiting boulders!
+      makeAlmondEyes(head, 0xffd15c, 0.06, 0.49);
+      add(head, new THREE.ConeGeometry(0.42, 0.65, 8), matStd(0x7d7368, 0.85), 0, -0.42, 0.26, Math.PI + 0.14);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        add(head, new THREE.ConeGeometry(0.14, 0.56, 5), gold, Math.cos(a) * 0.44, 0.52, Math.sin(a) * 0.42);
+      }
+      extraOrb = makeOrnateStaff(wpPivot, wood, matStd(0x8a7252, 0.8), matGlow(0xffc442, 1.5)).orb;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const rk = add(orbitGroup, new THREE.DodecahedronGeometry(0.28, 0), pldMat, Math.cos(a) * 1.85, 0.22 + (i % 2) * 0.4, Math.sin(a) * 1.85);
+        add(rk, new THREE.OctahedronGeometry(0.14, 0), matGlow(0xffd252, 1.3), 0, 0.1, 0.18, 0, 0, 0, false);
       }
     } else if (id === "shaman_h") {
-      makeAlmondEyes(head, 0x75fff0, 0.06, 0.49);
-      for (const sx of [-0.3, 0, 0.3]) {
-        add(head, new THREE.ConeGeometry(0.11, 0.85, 6), matGlow(sx === 0 ? 0xffe07a : 0x5cf5e8, 1.0), sx, 0.72, -0.06, -0.15, 0, sx * 0.5, false);
-      }
-      extraOrb = makeOrnateStaff(wpPivot, wood, gold, matGlow(0x5cf5e8, 1.4)).orb;
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.SphereGeometry(0.19, 8, 6), matGlow(0x75fff0, 1.35), Math.cos(a) * 1.65, 0.35, Math.sin(a) * 1.65, 0, 0, 0, false);
-      }
-    } else {
-      // Druid fallback (main path uses buildDruidHero3D)
-      makeAlmondEyes(head, 0xb2ff78, 0.06, 0.49);
+      // Iconic horned white tribal skull headdress w/ cyan runes & feathers, bone necklace & carved tiki totem lightning staff!
+      makeAlmondEyes(head, 0x75fff0, 0.07, 0.5, 0.2, 0.14);
+      add(head, new THREE.SphereGeometry(0.46, 10, 8), matStd(0xeae2d2, 0.62), 0, 0.56, 0.06);
       for (const sx of [-1, 1]) {
-        add(head, tube([[sx * 0.42, 0.35, 0], [sx * 0.78, 0.75, -0.06], [sx * 1.15, 1.25, 0.1]], 0.075, 10, 6), wood);
-        add(head, tube([[sx * 0.72, 0.72, -0.04], [sx * 0.82, 1.15, 0.18]], 0.055, 6, 5), wood);
+        add(head, tube([[sx * 0.34, 0.64, 0.02], [sx * 0.82, 0.92, -0.04], [sx * 0.95, 1.48, 0.1]], 0.11, 8, 6), matStd(0xdfd6c4, 0.62));
+        add(head, new THREE.ConeGeometry(0.09, 0.72, 5), matGlow(0x5cf5e8, 0.95), sx * 0.42, 0.96, -0.18, -0.25, 0, -sx * 0.4, false);
       }
-      add(head, new THREE.ConeGeometry(0.42, 0.65, 8), matStd(0x5c4228, 0.82), 0, -0.42, 0.22, Math.PI + 0.15);
-      extraOrb = makeOrnateStaff(wpPivot, wood, matStd(0x52b84d, 0.6), matGlow(0x9eff70, 1.2)).orb;
+      for (let i = 0; i < 5; i++) add(upper, new THREE.ConeGeometry(0.06, 0.34, 5), matStd(0xece2d2, 0.65), (i - 2) * 0.22, 1.56 - Math.abs(i - 2) * 0.08, 0.68, Math.PI, 0, 0);
+      extraOrb = makeOrnateStaff(wpPivot, wood, matStd(0x5c3e26, 0.78), matGlow(0x5cf5e8, 1.55)).orb;
+      add(wpPivot, new THREE.BoxGeometry(0.68, 0.62, 0.46), matStd(0x6e4f32, 0.78), 0, 2.75, 0.95);
+      add(wpPivot, new THREE.BoxGeometry(0.18, 0.1, 0.52), matGlow(0x75fff0, 1.35), -0.14, 2.86, 0.95, 0, 0, 0, false);
+      add(wpPivot, new THREE.BoxGeometry(0.18, 0.1, 0.52), matGlow(0x75fff0, 1.35), 0.14, 2.86, 0.95, 0, 0, 0, false);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        add(orbitGroup, new THREE.OctahedronGeometry(0.2, 0), matGlow(0x7aff8c, 1.0), Math.cos(a) * 1.65, 0.25, Math.sin(a) * 1.65, 0, 0, 0, false);
+        add(orbitGroup, new THREE.SphereGeometry(0.2, 8, 6), matGlow(0x75fff0, 1.4), Math.cos(a) * 1.7, 0.35, Math.sin(a) * 1.7, 0, 0, 0, false);
       }
     }
 
@@ -818,7 +972,7 @@ window.ENFOS = window.ENFOS || {};
       group: g, rig, upper, head,
       legL: legs.legL, kneeL: legs.kneeL, legR: legs.legR, kneeR: legs.kneeR,
       armL: aL.shoulder, elbowL: aL.elbow, armR: aR.shoulder, elbowR: aR.elbow,
-      cape, wpPivot, offPivot, bowArrow, extraOrb, orbitGroup, bodyMat, shield, spinRing, radRing,
+      cape, wpPivot, offPivot, bowArrow, extraOrb, handOrb, orbitGroup, bodyMat, shield, spinRing, radRing,
     };
   }
 

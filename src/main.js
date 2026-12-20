@@ -34,6 +34,7 @@
   // Canvas Input (routes seamlessly to server in Multiplayer mode!)
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousemove", (e) => {
+    if ((e.buttons & 2) === 0) game.rmbHeld = false;
     game.mouseScreen.x = e.clientX;
     game.mouseScreen.y = e.clientY;
     const wp = renderer.screenToWorld(e.clientX, e.clientY);
@@ -86,7 +87,7 @@
     audio.unlock();
     if (net && net.inMatch) {
       const k = e.key.toLowerCase();
-      if (k === "b") { game.shopOpen = !game.shopOpen; return; }
+      if (k === "b") { game.shopOpen = !game.shopOpen; if (game.shopOpen) game.rmbHeld = false; return; }
       if (k === "escape") {
         if (game.shopOpen) game.shopOpen = false;
         else if (game.pendingSkill !== null) game.pendingSkill = null;
@@ -134,7 +135,7 @@
 
     if (net && net.inMatch) {
       net.stepVisuals(dt);
-      if (game.rmbHeld && game.state === "playing") {
+      if (game.rmbHeld && game.state === "playing" && !game.shopOpen) {
         holdMoveAcc += dt;
         if (holdMoveAcc >= 0.07) {
           holdMoveAcc = 0;

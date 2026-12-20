@@ -241,5 +241,18 @@ window.ENFOS = window.ENFOS || {};
     shm_r: wrap("#1c595c", "#061a1c", `<circle cx="32" cy="32" r="24" fill="rgba(100,255,220,0.24)" stroke="#ffe07a" stroke-width="3"/><polygon points="26,8 16,32 28,32 24,54 44,24 32,24" fill="#75ffe0" stroke="#fff" stroke-width="1.5"/>`, "#75ffe0"),
   };
 
+  // ==================== MYTHIC FUSION ICONS (Nv 1→5) ====================
+  ICONS.fusion_core = wrap("#5b1f8a", "#170724", `<circle cx="32" cy="32" r="19" fill="none" stroke="#d86bff" stroke-width="2.5" stroke-dasharray="5 3"/><polygon points="32,11 47,26 41,49 23,49 17,26" fill="#9b42ff" stroke="#ffe47a" stroke-width="2"/><polygon points="32,17 40,32 32,45 24,32" fill="#ffe89e"/>`, "#d86bff");
+  ICONS.fus_hyperion = wrap("#8c1b1b", "#26070c", `<path d="M14 50 L50 14 M18 14 L50 46" stroke="#ff5e4d" stroke-width="5" stroke-linecap="round"/><polygon points="32,10 38,32 32,54 26,32" fill="#ffe066"/><circle cx="32" cy="32" r="6" fill="#ffffff"/>`, "#ff755c");
+  ICONS.fus_tempest = wrap("#185778", "#071b2b", `<path d="M36 8 L18 34 H32 L26 56 L48 28 H34 Z" fill="#70e8ff" stroke="#ffffff" stroke-width="1.5"/><circle cx="32" cy="32" r="22" fill="none" stroke="#b578ff" stroke-width="2" stroke-dasharray="6 4"/>`, "#70e8ff");
+  ICONS.fus_executioner = wrap("#6e142e", "#1c040b", `<path d="M16 48 L48 16" stroke="#d6c2a8" stroke-width="4"/><path d="M22 14 Q48 10 46 38 Q36 26 22 14 Z" fill="#ff3b5c" stroke="#ffe0d6" stroke-width="1.5"/><circle cx="20" cy="44" r="5" fill="#d86bff"/>`, "#ff4d6d");
+  ICONS.fus_aegis_blade = wrap("#304b7a", "#0d1629", `<path d="M32 10 L50 18 V33 C50 44 41 51 32 55 C23 51 14 44 14 33 V18 Z" fill="#5e92d9" stroke="#ffe47a" stroke-width="2"/><path d="M32 16 V48 M22 28 H42" stroke="#ffe47a" stroke-width="4" stroke-linecap="round"/>`, "#ffd859");
+  ICONS.fus_valkyrie = wrap("#2d6e5c", "#0c211b", `<path d="M8 22 Q24 14 32 34 Q40 14 56 22 Q44 36 32 52 Q20 36 8 22 Z" fill="#7affc8" stroke="#ffe47a" stroke-width="1.5"/><polygon points="32,12 36,36 32,46 28,36" fill="#ffffff"/>`, "#7affc8");
+  ICONS.fus_spellblade = wrap("#52247a", "#170924", `<path d="M14 50 L48 16" stroke="#d86bff" stroke-width="5" stroke-linecap="round"/><circle cx="46" cy="18" r="7" fill="#ffe066"/><circle cx="24" cy="40" r="10" fill="none" stroke="#63d8ff" stroke-width="2.5"/>`, "#d86bff");
+  ICONS.fus_chronos = wrap("#264e7a", "#0a1726", `<polygon points="20,12 44,12 32,32 44,52 20,52 32,32" fill="#63c8ff" fill-opacity="0.7" stroke="#ffe07a" stroke-width="2.5"/><circle cx="32" cy="32" r="4" fill="#ffe07a"/>`, "#ffe07a");
+  ICONS.fus_archmage = wrap("#611d8a", "#1b0529", `<path d="M12 44 L18 20 L26 32 L32 14 L38 32 L46 20 L52 44 Z" fill="#f0b94a" stroke="#fff2b5" stroke-width="1.5"/><circle cx="32" cy="33" r="6" fill="#70e8ff"/>`, "#f0b94a");
+  ICONS.fus_titan_bastion = wrap("#7a441a", "#211105", `<path d="M32 12 C48 14 52 30 32 52 C12 30 16 14 32 12 Z" fill="#ff6b35" stroke="#ffe47a" stroke-width="2.5"/><circle cx="32" cy="28" r="7" fill="#ffe89e"/>`, "#ff8c42");
+  ICONS.fus_celestial = wrap("#304d8a", "#10122e", `<circle cx="32" cy="32" r="18" fill="none" stroke="#ffe07a" stroke-width="2.5"/><circle cx="32" cy="32" r="10" fill="none" stroke="#d86bff" stroke-width="2"/><polygon points="32,8 37,27 56,32 37,37 32,56 27,37 8,32 27,27" fill="#a8f0ff"/>`, "#a8f0ff");
+
   window.ENFOS.ICONS = ICONS;
 })();
