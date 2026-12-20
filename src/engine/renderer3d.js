@@ -1119,7 +1119,10 @@ window.ENFOS = window.ENFOS || {};
     setHeroMode(mode) {
       if (this.heroMode === mode) return;
       this.heroMode = mode;
-      for (const obj of this.heroMeshes.values()) this.scene.remove(obj.group);
+      for (const obj of this.heroMeshes.values()) {
+        this.scene.remove(obj.group);
+        this.disposeEntityDeep(obj.group);
+      }
       this.heroMeshes.clear();
     }
 
@@ -1168,24 +1171,38 @@ window.ENFOS = window.ENFOS || {};
       sh.scale.set(2.55, 1, 2.55); sh.position.y = 0.08;
       g.add(sh);
 
-      // Painted HD-2.5D character plane (zero CORS because data:image/webp;base64!)
-      const img = new Image();
-      const tex = new THREE.Texture(img);
-      tex.encoding = THREE.sRGBEncoding;
-      tex.minFilter = THREE.LinearFilter;
-      img.onload = () => { tex.needsUpdate = true; };
-      img.src = dataUrl;
+      // Painted HD-2.5D character plane (cached texture, zero CORS, subdivided for fluid cloth/stride animation!)
+      if (!this._spriteTexCache) this._spriteTexCache = new Map();
+      let tex = this._spriteTexCache.get(h.classId);
+      if (!tex) {
+        const img = new Image();
+        tex = new THREE.Texture(img);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        img.onload = () => { tex.needsUpdate = true; };
+        img.src = dataUrl;
+        this._spriteTexCache.set(h.classId, tex);
+      }
 
       const spMat = new THREE.MeshBasicMaterial({
         map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide,
       });
       const size = 9.2;
-      const planeGeo = new THREE.PlaneGeometry(size, size);
+      const planeGeo = new THREE.PlaneGeometry(size, size, 6, 12);
       planeGeo.translate(0, size * 0.48, 0); // Anchor bottom feet cleanly on ground!
+      const basePos = new Float32Array(planeGeo.attributes.position.array);
       const spriteMesh = new THREE.Mesh(planeGeo, spMat);
-      // Tilt slightly toward Dota 2 isometric camera pitch for 3D depth!
-      spriteMesh.rotation.x = -0.56;
-      g.add(spriteMesh);
+
+      // Layered pivot hierarchy for smooth 3D card turn, velocity lean & camera pitch without skewing!
+      const leanGroup = new THREE.Group();
+      const pitchGroup = new THREE.Group();
+      const turnPivot = new THREE.Group();
+      pitchGroup.rotation.x = -0.56;
+      turnPivot.add(spriteMesh);
+      pitchGroup.add(turnPivot);
+      leanGroup.add(pitchGroup);
+      g.add(leanGroup);
 
       // Subtle orbiting ambient class rune/embers around the painted hero
       const orbitGroup = new THREE.Group();
@@ -1243,8 +1260,10 @@ window.ENFOS = window.ENFOS || {};
       this.scene.add(g);
       return {
         isPaintedSprite: true,
-        group: g, spriteMesh, spMat, orbitGroup, aghRing, arrowPivot, shield, spinRing, radRing,
-        faceDir: 1,
+        group: g, selRing, sh, leanGroup, pitchGroup, turnPivot, spriteMesh, planeGeo, basePos, spriteSize: size,
+        spMat, orbitGroup, aghRing, arrowPivot, shield, spinRing, radRing,
+        faceDir: 1, turnAng: 0, moveBlend: 0, vxSm: 0, vySm: 0, facingSm: h.facing || 0,
+        trail: [], trailTimer: 0,
       };
     }
 
@@ -1729,38 +1748,131 @@ window.ENFOS = window.ENFOS || {};
       if (!h.alive) return;
 
       const titanScale = (h.buffs.titanRage ? 1.38 : 1) * 1.24;
-      const dx = obj.prevX !== undefined ? h.x - obj.prevX : 0;
-      const dy = obj.prevY !== undefined ? h.y - obj.prevY : 0;
-      const spd = Math.hypot(dx, dy);
+      const dt = obj.lastT !== undefined ? U.clamp(t - obj.lastT, 0.001, 0.06) : (1 / 60);
+      obj.lastT = t;
+
+      const rawDx = obj.prevX !== undefined ? h.x - obj.prevX : 0;
+      const rawDy = obj.prevY !== undefined ? h.y - obj.prevY : 0;
+      const rawStep = Math.hypot(rawDx, rawDy);
       obj.prevX = h.x; obj.prevY = h.y;
-      const isMoving = spd > 0.18 || !!h.dash;
-      obj.phase = (obj.phase || 0) + (isMoving ? Math.min(0.45, spd * 0.065 + 0.14) : 0.04);
+
+      // Guard blink/respawn teleports from spiking velocity/lean
+      const rvx = rawStep > 120 ? 0 : rawDx / dt;
+      const rvy = rawStep > 120 ? 0 : rawDy / dt;
+      const vAlpha = 1 - Math.exp(-13 * dt);
+      obj.vxSm = U.lerp(obj.vxSm || 0, rvx, vAlpha);
+      obj.vySm = U.lerp(obj.vySm || 0, rvy, vAlpha);
+      const spdSm = Math.hypot(obj.vxSm, obj.vySm);
+
+      // Continuous eased moveBlend (0 idle -> 1 sprint): eliminates stiff start/stop snapping!
+      const moveTarget = h.dash ? 1.0 : U.clamp((spdSm - 8) / 145, 0, 1);
+      obj.moveBlend = U.lerp(obj.moveBlend || 0, moveTarget, 1 - Math.exp(-10 * dt));
+      const mb = obj.moveBlend;
+
+      // Smooth frame-rate-independent stride phase driven by real speed
+      const strideHz = h.dash ? 17.5 : 6.4 + Math.min(8.2, spdSm * 0.032);
+      obj.phase = (obj.phase || 0) + dt * strideHz * Math.max(0.08, mb);
+
+      // Smooth shortest-angle facing interpolation (never snaps on quick turns!)
+      if (obj.facingSm === undefined) obj.facingSm = h.facing;
+      const fDelta = Math.atan2(Math.sin(h.facing - obj.facingSm), Math.cos(h.facing - obj.facingSm));
+      obj.facingSm += fDelta * (1 - Math.exp(-16 * dt));
 
       obj.group.position.set(WX(h.x), 0, WZ(h.y));
 
-      // Painted HD-2.5D Dota 2 Hero Sprite animation!
-      if (obj.isPaintedSprite) {
-        const cosF = Math.cos(h.facing);
-        if (Math.abs(cosF) > 0.18) obj.faceDir = cosF >= 0 ? 1 : -1;
-        const breath = Math.sin(t * 2.8 + h.id) * 0.028;
-        const hop = isMoving ? Math.abs(Math.sin(obj.phase)) * 0.62 : 0;
-        const castLift = h.castAnim > 0 ? Math.sin(h.castAnim * Math.PI) * 0.9 : 0;
-        const atkPulse = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) * 0.14 : 0;
-        const squash = isMoving ? Math.sin(obj.phase * 2) * 0.045 : 0;
+      // Subtle grounded dust/energy footstep puffs behind moving heroes (pooled sprites, zero GC!)
+      if (!obj.trail) { obj.trail = []; obj.trailTimer = 0; }
+      obj.trailTimer = (obj.trailTimer || 0) - dt;
+      if (mb > 0.32 && obj.trailTimer <= 0) {
+        obj.trailTimer = h.dash ? 0.035 : 0.085;
+        if (obj.trail.length >= 6) obj.trail.shift();
+        obj.trail.push({ x: WX(h.x), z: WZ(h.y), age: 0, maxAge: h.dash ? 0.28 : 0.38 });
+      }
+      for (let i = obj.trail.length - 1; i >= 0; i--) {
+        const tr = obj.trail[i];
+        tr.age += dt;
+        if (tr.age >= tr.maxAge) { obj.trail.splice(i, 1); continue; }
+        const lf = 1 - tr.age / tr.maxAge;
+        this.addGlowSprite(tr.x, 0.35 + (1 - lf) * 0.45, tr.z, (1.1 + (1 - lf) * 1.65) * titanScale, h.dash ? h.cls.accent : "#d8e6c8", lf * (h.dash ? 0.65 : 0.28));
+      }
 
-        // Lunge slightly toward target on melee attack!
-        const lungeX = h.attackAnim > 0 ? Math.cos(h.facing) * Math.sin(h.attackAnim * Math.PI) * 0.85 : 0;
-        const lungeZ = h.attackAnim > 0 ? Math.sin(h.facing) * Math.sin(h.attackAnim * Math.PI) * 0.85 : 0;
-        obj.spriteMesh.position.set(lungeX, hop + castLift, lungeZ);
+      // Painted HD-2.5D Dota 2 Hero Sprite — fluid 2.5D Spine-like animation!
+      if (obj.isPaintedSprite) {
+        const cosF = Math.cos(obj.facingSm);
+        if (Math.abs(cosF) > 0.2) obj.faceDir = cosF >= 0 ? 1 : -1;
+        // Smooth 3D card turn (0 = right, PI = left) instead of jarring 1-frame teleport flip!
+        const turnTarget = obj.faceDir >= 0 ? 0 : Math.PI;
+        obj.turnAng = U.lerp(obj.turnAng || 0, turnTarget, 1 - Math.exp(-16 * dt));
+        obj.turnPivot.rotation.y = obj.turnAng;
+
+        const breath = Math.sin(t * 2.6 + h.id) * (0.02 + 0.01 * (1 - mb));
+        const strideArc = Math.abs(Math.sin(obj.phase));
+        const hop = strideArc * 0.56 * mb + Math.abs(Math.sin(obj.turnAng)) * 0.24;
+        const castLift = h.castAnim > 0 ? Math.sin(h.castAnim * Math.PI) * 0.85 : 0;
+        const atkArc = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) : 0;
+        const atkPulse = atkArc * 0.13;
+        const squash = Math.cos(obj.phase * 2) * 0.042 * mb;
+
+        // Smooth anticipation & lunge in attack direction
+        const lungeDist = h.cls.rangeType === "melee" ? 1.1 : 0.38;
+        const lungeX = atkArc * Math.cos(obj.facingSm) * lungeDist;
+        const lungeZ = atkArc * Math.sin(obj.facingSm) * lungeDist;
+
+        // Smooth directional screen-space lean (zero discontinuity mid-turn!)
+        const leanVx = U.clamp(obj.vxSm / 260, -1.0, 1.0);
+        const leanVy = U.clamp(obj.vySm / 260, -1.0, 1.0);
+        obj.leanGroup.position.set(lungeX, hop + castLift, lungeZ);
+        obj.leanGroup.rotation.z = -leanVx * 0.16 * mb
+          + Math.sin(t * 1.4 + h.id) * 0.018 * (1 - mb)
+          - (atkArc * Math.cos(obj.facingSm) * 0.18)
+          + (h.hitFlash > 0 ? obj.faceDir * 0.16 : 0);
+        obj.pitchGroup.rotation.x = -0.56 + leanVy * 0.13 * mb - (h.castAnim > 0 ? 0.1 * h.castAnim : 0);
+
+        // Positive squash & stretch (flip handled cleanly by turnPivot.rotation.y)
         obj.spriteMesh.scale.set(
-          obj.faceDir * titanScale * (1 - breath * 0.5 + atkPulse - squash),
+          titanScale * (1 - breath * 0.45 + atkPulse - squash * 0.85),
           titanScale * (1 + breath + atkPulse + squash),
           titanScale
         );
-        const tilt = (isMoving ? -obj.faceDir * 0.12 : Math.sin(t * 1.5) * 0.02)
-          + (h.attackAnim > 0 ? -obj.faceDir * Math.sin(h.attackAnim * Math.PI) * 0.22 : 0)
-          + (h.hitFlash > 0 ? obj.faceDir * 0.16 : 0);
-        obj.spriteMesh.rotation.z = tilt;
+
+        // Organic cloth/hair/stride vertex deformation (91 verts -> practically free on CPU!)
+        if (obj.planeGeo && obj.basePos) {
+          const posAttr = obj.planeGeo.attributes.position;
+          const arr = posAttr.array;
+          const base = obj.basePos;
+          const sz = obj.spriteSize || 9.2;
+          const windFreq = 3.2 + mb * 6.8;
+          const windAmp = 0.08 + mb * 0.38 + (h.castAnim > 0 ? h.castAnim * 0.25 : 0);
+          const turnSign = Math.cos(obj.turnAng) >= 0 ? 1 : -1;
+          for (let i = 0; i < base.length; i += 3) {
+            const bx = base[i];
+            const by = base[i + 1];
+            const bz = base[i + 2];
+            const v = U.clamp(by / sz, 0, 1);
+            const u = bx / (sz * 0.5);
+            const torsoMask = Math.sin(v * Math.PI);
+            const footStep = Math.sin(obj.phase) * mb * (1 - v) * (1 - v) * 0.44;
+            const shoulderSway = Math.sin(obj.phase) * mb * torsoMask * 0.16;
+            const clothMask = Math.max(0, 1 - Math.abs(v - 0.32) * 1.65) * 0.58 + Math.pow(Math.abs(u), 1.35) * 0.55;
+            const windWave = Math.sin(t * windFreq - v * 4.4 + u * 1.6 + h.id) * windAmp * clothMask;
+            const dragZ = U.clamp(-leanVy * 0.55, -0.5, 0.5) * v * mb;
+            const atkShear = atkArc * (v * v) * (h.cls.rangeType === "melee" ? 0.95 : 0.32) * Math.cos(obj.facingSm) * turnSign;
+            arr[i] = bx * (1 + breath * torsoMask) + footStep + shoulderSway + atkShear;
+            arr[i + 1] = by * (1 + breath * 0.45 * v) + Math.abs(u) * Math.sin(obj.phase) * mb * (1 - v) * 0.14;
+            arr[i + 2] = bz + windWave + dragZ + atkArc * torsoMask * 0.35;
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        // Dynamic ground shadow & selection ring respond smoothly to bounce!
+        if (obj.sh) {
+          const shS = 2.55 * (1 - Math.min(0.28, (hop + castLift) * 0.14));
+          obj.sh.scale.set(shS, 1, shS);
+        }
+        if (obj.selRing) {
+          const sr = 2.7 + Math.sin(t * 3.2 + h.id) * 0.08 + mb * 0.14;
+          obj.selRing.scale.set(sr, 1, sr);
+        }
 
         // Color tint on hit / titan rage / buff
         if (h.hitFlash > 0) obj.spMat.color.setHex(0xffc2c2);
@@ -1770,7 +1882,7 @@ window.ENFOS = window.ENFOS || {};
 
         obj.orbitGroup.rotation.y = t * 1.75;
         obj.orbitGroup.position.y = 2.8 + Math.sin(t * 2.5) * 0.25;
-        if (obj.arrowPivot) obj.arrowPivot.rotation.y = Math.atan2(Math.cos(h.facing), Math.sin(h.facing));
+        if (obj.arrowPivot) obj.arrowPivot.rotation.y = Math.atan2(Math.cos(obj.facingSm), Math.sin(obj.facingSm));
         obj.aghRing.visible = (h.aghLevel || 0) > 0;
         if (obj.aghRing.visible) {
           obj.aghRing.material.color.setHex(h.aghLevel >= 3 ? 0xffdf66 : 0x52c8ff);
@@ -1782,40 +1894,55 @@ window.ENFOS = window.ENFOS || {};
         if (obj.spinRing.visible) obj.spinRing.rotation.y = t * 14;
         obj.radRing.visible = h.stats.burnAura > 0;
 
-        // Blazing 3D melee crescent slash ribbon!
+        // Dual-layer blazing additive 3D melee crescent slash ribbon!
         if (h.cls.rangeType === "melee" && h.attackAnim > 0.35) {
-          const arcGeo = new THREE.TorusGeometry(4.4 * titanScale, 0.24 * h.attackAnim, 5, 16, Math.PI * 0.78);
+          const yaw = Math.atan2(Math.cos(obj.facingSm), Math.sin(obj.facingSm)) - Math.PI * 0.38;
+          const arcGeo = new THREE.TorusGeometry(4.4 * titanScale, 0.32 * h.attackAnim, 5, 18, Math.PI * 0.8);
           arcGeo.rotateX(Math.PI / 2);
           const arc = new THREE.Mesh(
             arcGeo,
-            new THREE.MeshBasicMaterial({ color: h.cls.accent, transparent: true, opacity: h.attackAnim * 0.9 })
+            new THREE.MeshBasicMaterial({
+              color: h.cls.accent, transparent: true, opacity: h.attackAnim * 0.9,
+              blending: THREE.AdditiveBlending, depthWrite: false,
+            })
           );
           arc.userData.tempGeo = true;
           arc.position.set(WX(h.x), 2.5, WZ(h.y));
-          arc.rotation.y = Math.atan2(Math.cos(h.facing), Math.sin(h.facing)) - Math.PI * 0.38;
+          arc.rotation.y = yaw;
           this.scene.add(arc);
           this.dynamicFx.push(arc);
+          const innerGeo = new THREE.TorusGeometry(4.4 * titanScale, 0.12 * h.attackAnim, 4, 18, Math.PI * 0.72);
+          innerGeo.rotateX(Math.PI / 2);
+          const inner = new THREE.Mesh(
+            innerGeo,
+            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: h.attackAnim, blending: THREE.AdditiveBlending, depthWrite: false })
+          );
+          inner.userData.tempGeo = true;
+          inner.position.set(WX(h.x), 2.52, WZ(h.y));
+          inner.rotation.y = yaw + 0.06;
+          this.scene.add(inner);
+          this.dynamicFx.push(inner);
         }
         return;
       }
 
       obj.rig.scale.setScalar(titanScale);
-      obj.rig.rotation.y = Math.atan2(Math.cos(h.facing), Math.sin(h.facing));
+      obj.rig.rotation.y = Math.atan2(Math.cos(obj.facingSm), Math.sin(obj.facingSm));
 
-      // Modern breathing + sprint lean + vertical stride bounce!
+      // Modern velocity-blended breathing + sprint lean + vertical stride bounce!
       const breath = Math.sin(t * 2.7 + h.id) * 0.032;
-      const walkSwing = isMoving ? Math.sin(obj.phase) * 0.7 : 0;
-      obj.rig.position.y = isMoving ? Math.abs(Math.sin(obj.phase)) * 0.28 : 0;
-      obj.rig.rotation.x = (isMoving ? 0.18 : 0) - (h.hitFlash > 0 ? 0.18 : 0);
+      const walkSwing = Math.sin(obj.phase) * 0.72 * mb;
+      obj.rig.position.y = Math.abs(Math.sin(obj.phase)) * 0.3 * mb;
+      obj.rig.rotation.x = 0.19 * mb - (h.hitFlash > 0 ? 0.18 : 0);
 
       if (obj.upper) {
         const atkTwist = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) * (h.cls.rangeType === "melee" ? -0.78 : -0.18) : 0;
-        const runTwist = isMoving ? Math.sin(obj.phase) * 0.14 : Math.sin(t * 1.4) * 0.04;
+        const runTwist = Math.sin(obj.phase) * 0.15 * mb + Math.sin(t * 1.4) * 0.04 * (1 - mb);
         obj.upper.rotation.y = atkTwist + runTwist;
         obj.upper.scale.y = 1 + breath;
       }
       if (obj.head) {
-        obj.head.rotation.x = h.castAnim > 0 ? -0.25 * h.castAnim : (isMoving ? -0.14 : Math.sin(t * 1.6) * 0.04);
+        obj.head.rotation.x = h.castAnim > 0 ? -0.25 * h.castAnim : (-0.14 * mb + Math.sin(t * 1.6) * 0.04 * (1 - mb));
       }
       if (obj.legL) obj.legL.rotation.x = walkSwing;
       if (obj.legR) obj.legR.rotation.x = -walkSwing;
@@ -1823,17 +1950,17 @@ window.ENFOS = window.ENFOS || {};
       if (obj.kneeR) obj.kneeR.rotation.x = Math.max(0, walkSwing * 0.92);
 
       if (obj.armL) {
-        obj.armL.rotation.x = h.castAnim > 0 ? -1.45 * h.castAnim : (isMoving ? -walkSwing * 0.55 : -0.15 + breath * 1.8);
+        obj.armL.rotation.x = h.castAnim > 0 ? -1.45 * h.castAnim : U.lerp(-0.15 + breath * 1.8, -walkSwing * 0.58, mb);
       }
       if (obj.armR) {
         if (h.castAnim > 0) obj.armR.rotation.x = -1.65 * h.castAnim;
         else if (h.attackAnim > 0) obj.armR.rotation.x = -Math.sin(h.attackAnim * Math.PI) * 1.45;
-        else obj.armR.rotation.x = isMoving ? walkSwing * 0.55 : -0.18 - breath * 1.8;
+        else obj.armR.rotation.x = U.lerp(-0.18 - breath * 1.8, walkSwing * 0.58, mb);
       }
-      if (obj.elbowL) obj.elbowL.rotation.x = isMoving ? -0.35 : -0.18;
+      if (obj.elbowL) obj.elbowL.rotation.x = U.lerp(-0.18, -0.38, mb);
       if (obj.elbowR) obj.elbowR.rotation.x = h.attackAnim > 0 ? -0.3 * Math.sin(h.attackAnim * Math.PI) : -0.22;
 
-      if (obj.cape) obj.cape.rotation.x = (isMoving ? 0.42 : 0.14) + Math.sin(t * (isMoving ? 8.5 : 3.2)) * 0.1;
+      if (obj.cape) obj.cape.rotation.x = U.lerp(0.14, 0.48, mb) + Math.sin(t * U.lerp(3.2, 9.2, mb)) * U.lerp(0.08, 0.14, mb);
       if (obj.extraOrb) {
         obj.extraOrb.rotation.y = t * 2.8;
         obj.extraOrb.rotation.x = t * 1.6;
