@@ -1171,35 +1171,168 @@ window.ENFOS = window.ENFOS || {};
       sh.scale.set(2.55, 1, 2.55); sh.position.y = 0.08;
       g.add(sh);
 
-      // Painted HD-2.5D character plane (cached texture, zero CORS, subdivided for fluid cloth/stride animation!)
+      // Painted HD-3D Volumetric Relief Sculpture (real front+back 3D thickness, lighting & silhouette shadow!)
       if (!this._spriteTexCache) this._spriteTexCache = new Map();
+      if (!this._reliefCache) this._reliefCache = new Map();
+      const size = 9.2;
+      const seg = 16;
+
+      const makeSideGeo = (flipY) => {
+        const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+        geo.translate(0, size * 0.48, 0);
+        if (flipY) geo.rotateY(Math.PI);
+        return geo;
+      };
+      const frontGeo = makeSideGeo(false);
+      const backGeo = makeSideGeo(true);
+      const frontBase = new Float32Array(frontGeo.attributes.position.array);
+      const backBase = new Float32Array(backGeo.attributes.position.array);
+
+      const applyRelief = (grid) => {
+        if (!grid) return;
+        const { data, res } = grid;
+        const sculpt = (geo, baseArr, dirSign) => {
+          const pos = geo.attributes.position;
+          const uv = geo.attributes.uv;
+          for (let i = 0; i < pos.count; i++) {
+            const u = uv.getX(i);
+            const v = uv.getY(i);
+            const gx = Math.min(res - 1, Math.max(0, Math.floor(u * (res - 1))));
+            const gy = Math.min(res - 1, Math.max(0, Math.floor((1 - v) * (res - 1))));
+            const hVal = data[gy * res + gx];
+            const zPush = hVal > 0.005 ? (0.34 + hVal * 1.48) : 0;
+            const bx = pos.getX(i);
+            const by = pos.getY(i);
+            baseArr[i * 3] = bx;
+            baseArr[i * 3 + 1] = by;
+            baseArr[i * 3 + 2] = zPush * dirSign;
+            pos.setZ(i, zPush * dirSign);
+          }
+          pos.needsUpdate = true;
+          geo.computeVertexNormals();
+        };
+        sculpt(frontGeo, frontBase, 1);
+        sculpt(backGeo, backBase, -1);
+      };
+
+      const computeReliefGrid = (img) => {
+        const res = 48;
+        const cv = document.createElement("canvas");
+        cv.width = res; cv.height = res;
+        const cx = cv.getContext("2d");
+        if (!cx || !cx.getImageData) return null;
+        cx.drawImage(img, 0, 0, res, res);
+        const px = cx.getImageData(0, 0, res, res).data;
+        const n = res * res;
+        const opaque = new Uint8Array(n);
+        const lum = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const a = px[i * 4 + 3];
+          opaque[i] = a > 28 ? 1 : 0;
+          lum[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) / 255;
+        }
+        // Smooth iterative distance-transform field from silhouette edge into body core!
+        let dist = new Float32Array(n);
+        for (let i = 0; i < n; i++) dist[i] = opaque[i] ? 1.0 : 0.0;
+        const tmp = new Float32Array(n);
+        for (let pass = 0; pass < 7; pass++) {
+          for (let y = 0; y < res; y++) {
+            for (let x = 0; x < res; x++) {
+              const idx = y * res + x;
+              if (!opaque[idx]) { tmp[idx] = 0; continue; }
+              let minN = dist[idx];
+              if (x > 0) minN = Math.min(minN, dist[idx - 1]); else minN = 0;
+              if (x < res - 1) minN = Math.min(minN, dist[idx + 1]); else minN = 0;
+              if (y > 0) minN = Math.min(minN, dist[idx - res]); else minN = 0;
+              if (y < res - 1) minN = Math.min(minN, dist[idx + res]); else minN = 0;
+              tmp[idx] = Math.min(1.0, minN + 0.16);
+            }
+          }
+          dist.set(tmp);
+        }
+        // Combine smooth dome bulge + subtle luminance micro-relief + box blur!
+        const out = new Float32Array(n);
+        for (let y = 0; y < res; y++) {
+          for (let x = 0; x < res; x++) {
+            const idx = y * res + x;
+            if (!opaque[idx]) { out[idx] = 0; continue; }
+            let sum = 0, cnt = 0;
+            for (let oy = -1; oy <= 1; oy++) {
+              for (let ox = -1; ox <= 1; ox++) {
+                const nx = x + ox, ny = y + oy;
+                if (nx >= 0 && nx < res && ny >= 0 && ny < res) {
+                  sum += dist[ny * res + nx]; cnt++;
+                }
+              }
+            }
+            const dSmooth = sum / cnt;
+            out[idx] = Math.pow(dSmooth, 0.72) * 0.84 + lum[idx] * 0.16;
+          }
+        }
+        return { data: out, res };
+      };
+
       let tex = this._spriteTexCache.get(h.classId);
+      const cachedRelief = this._reliefCache.get(h.classId);
       if (!tex) {
         const img = new Image();
         tex = new THREE.Texture(img);
         tex.encoding = THREE.sRGBEncoding;
         tex.minFilter = THREE.LinearFilter;
         tex.magFilter = THREE.LinearFilter;
-        img.onload = () => { tex.needsUpdate = true; };
+        img.onload = () => {
+          tex.needsUpdate = true;
+          let grid = this._reliefCache.get(h.classId);
+          if (!grid) {
+            try { grid = computeReliefGrid(img); } catch (_) { grid = null; }
+            if (grid) this._reliefCache.set(h.classId, grid);
+          }
+          applyRelief(grid);
+        };
         img.src = dataUrl;
         this._spriteTexCache.set(h.classId, tex);
+      } else if (cachedRelief) {
+        applyRelief(cachedRelief);
       }
 
-      const spMat = new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide,
+      const spMat = new THREE.MeshStandardMaterial({
+        map: tex, alphaTest: 0.12, roughness: 0.56, metalness: 0.14,
+        emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity: 0.44,
+        side: THREE.FrontSide,
       });
-      const size = 9.2;
-      const planeGeo = new THREE.PlaneGeometry(size, size, 6, 12);
-      planeGeo.translate(0, size * 0.48, 0); // Anchor bottom feet cleanly on ground!
-      const basePos = new Float32Array(planeGeo.attributes.position.array);
-      const spriteMesh = new THREE.Mesh(planeGeo, spMat);
+      const backMat = spMat.clone();
+      const depthMat = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.15,
+      });
 
-      // Layered pivot hierarchy for smooth 3D card turn, velocity lean & camera pitch without skewing!
+      const frontMesh = new THREE.Mesh(frontGeo, spMat);
+      frontMesh.castShadow = true;
+      frontMesh.receiveShadow = true;
+      frontMesh.customDepthMaterial = depthMat;
+      const backMesh = new THREE.Mesh(backGeo, backMat);
+      backMesh.castShadow = true;
+      backMesh.customDepthMaterial = depthMat;
+
+      // Solid dark-tinted inner extrusion rim slices seal the silhouette edges (zero paper-thin side profile!)
+      const rimMat = new THREE.MeshBasicMaterial({
+        map: tex, color: new THREE.Color(h.cls.capeColor || 0x26201c).multiplyScalar(0.55),
+        alphaTest: 0.14, side: THREE.DoubleSide,
+      });
+      const coreGeo = new THREE.PlaneGeometry(size, size, 1, 1);
+      coreGeo.translate(0, size * 0.48, 0);
+      const coreSliceA = new THREE.Mesh(coreGeo, rimMat); coreSliceA.position.z = -0.1;
+      const coreSliceB = new THREE.Mesh(coreGeo, rimMat); coreSliceB.position.z = 0;
+      const coreSliceC = new THREE.Mesh(coreGeo, rimMat); coreSliceC.position.z = 0.1;
+
+      const modelCluster = new THREE.Group();
+      modelCluster.add(coreSliceA, coreSliceB, coreSliceC, frontMesh, backMesh);
+
+      // Layered pivot hierarchy for smooth 3D figurine turn, velocity lean & camera pitch without skewing!
       const leanGroup = new THREE.Group();
       const pitchGroup = new THREE.Group();
       const turnPivot = new THREE.Group();
       pitchGroup.rotation.x = -0.56;
-      turnPivot.add(spriteMesh);
+      turnPivot.add(modelCluster);
       pitchGroup.add(turnPivot);
       leanGroup.add(pitchGroup);
       g.add(leanGroup);
@@ -1260,8 +1393,9 @@ window.ENFOS = window.ENFOS || {};
       this.scene.add(g);
       return {
         isPaintedSprite: true,
-        group: g, selRing, sh, leanGroup, pitchGroup, turnPivot, spriteMesh, planeGeo, basePos, spriteSize: size,
-        spMat, orbitGroup, aghRing, arrowPivot, shield, spinRing, radRing,
+        group: g, selRing, sh, leanGroup, pitchGroup, turnPivot, modelCluster,
+        frontGeo, backGeo, frontBase, backBase, planeGeo: frontGeo, basePos: frontBase, spriteSize: size,
+        spMat, backMat, rimMat, orbitGroup, aghRing, arrowPivot, shield, spinRing, radRing,
         faceDir: 1, turnAng: 0, moveBlend: 0, vxSm: 0, vySm: 0, facingSm: h.facing || 0,
         trail: [], trailTimer: 0,
       };
@@ -1828,40 +1962,46 @@ window.ENFOS = window.ENFOS || {};
           + (h.hitFlash > 0 ? obj.faceDir * 0.16 : 0);
         obj.pitchGroup.rotation.x = -0.56 + leanVy * 0.13 * mb - (h.castAnim > 0 ? 0.1 * h.castAnim : 0);
 
-        // Positive squash & stretch (flip handled cleanly by turnPivot.rotation.y)
-        obj.spriteMesh.scale.set(
-          titanScale * (1 - breath * 0.45 + atkPulse - squash * 0.85),
-          titanScale * (1 + breath + atkPulse + squash),
-          titanScale
-        );
+        // Positive squash & stretch on the whole 3D relief cluster (front + back + solid rim slices!)
+        if (obj.modelCluster) {
+          obj.modelCluster.scale.set(
+            titanScale * (1 - breath * 0.45 + atkPulse - squash * 0.85),
+            titanScale * (1 + breath + atkPulse + squash),
+            titanScale * (1 + breath * 0.35)
+          );
+        }
 
-        // Organic cloth/hair/stride vertex deformation (91 verts -> practically free on CPU!)
-        if (obj.planeGeo && obj.basePos) {
-          const posAttr = obj.planeGeo.attributes.position;
-          const arr = posAttr.array;
-          const base = obj.basePos;
+        // Organic cloth/hair/stride vertex deformation on BOTH front & back sculpted relief shells!
+        if (obj.frontGeo && obj.backGeo && obj.frontBase && obj.backBase) {
           const sz = obj.spriteSize || 9.2;
           const windFreq = 3.2 + mb * 6.8;
-          const windAmp = 0.08 + mb * 0.38 + (h.castAnim > 0 ? h.castAnim * 0.25 : 0);
+          const windAmp = 0.08 + mb * 0.34 + (h.castAnim > 0 ? h.castAnim * 0.22 : 0);
           const turnSign = Math.cos(obj.turnAng) >= 0 ? 1 : -1;
-          for (let i = 0; i < base.length; i += 3) {
-            const bx = base[i];
-            const by = base[i + 1];
-            const bz = base[i + 2];
-            const v = U.clamp(by / sz, 0, 1);
-            const u = bx / (sz * 0.5);
-            const torsoMask = Math.sin(v * Math.PI);
-            const footStep = Math.sin(obj.phase) * mb * (1 - v) * (1 - v) * 0.44;
-            const shoulderSway = Math.sin(obj.phase) * mb * torsoMask * 0.16;
-            const clothMask = Math.max(0, 1 - Math.abs(v - 0.32) * 1.65) * 0.58 + Math.pow(Math.abs(u), 1.35) * 0.55;
-            const windWave = Math.sin(t * windFreq - v * 4.4 + u * 1.6 + h.id) * windAmp * clothMask;
-            const dragZ = U.clamp(-leanVy * 0.55, -0.5, 0.5) * v * mb;
-            const atkShear = atkArc * (v * v) * (h.cls.rangeType === "melee" ? 0.95 : 0.32) * Math.cos(obj.facingSm) * turnSign;
-            arr[i] = bx * (1 + breath * torsoMask) + footStep + shoulderSway + atkShear;
-            arr[i + 1] = by * (1 + breath * 0.45 * v) + Math.abs(u) * Math.sin(obj.phase) * mb * (1 - v) * 0.14;
-            arr[i + 2] = bz + windWave + dragZ + atkArc * torsoMask * 0.35;
-          }
-          posAttr.needsUpdate = true;
+          const deform = (geo, base) => {
+            const posAttr = geo.attributes.position;
+            const arr = posAttr.array;
+            for (let i = 0; i < base.length; i += 3) {
+              const bx = base[i];
+              const by = base[i + 1];
+              const bz = base[i + 2];
+              const v = U.clamp(by / sz, 0, 1);
+              const u = bx / (sz * 0.5);
+              const torsoMask = Math.sin(v * Math.PI);
+              const footStep = Math.sin(obj.phase) * mb * (1 - v) * (1 - v) * 0.36;
+              const shoulderSway = Math.sin(obj.phase) * mb * torsoMask * 0.14;
+              const clothMask = Math.max(0, 1 - Math.abs(v - 0.32) * 1.65) * 0.45 + Math.pow(Math.abs(u), 1.35) * 0.35;
+              const windWave = Math.sin(t * windFreq - v * 4.4 + u * 1.6 + h.id) * windAmp * clothMask;
+              const dragZ = U.clamp(-leanVy * 0.45, -0.38, 0.38) * v * mb;
+              const atkShear = atkArc * (v * v) * (h.cls.rangeType === "melee" ? 0.85 : 0.28) * Math.cos(obj.facingSm) * turnSign;
+              const zWave = U.clamp(windWave + dragZ, -0.22, 0.22);
+              arr[i] = bx * (1 + breath * torsoMask) + footStep + shoulderSway + atkShear;
+              arr[i + 1] = by * (1 + breath * 0.4 * v);
+              arr[i + 2] = bz + zWave;
+            }
+            posAttr.needsUpdate = true;
+          };
+          deform(obj.frontGeo, obj.frontBase);
+          deform(obj.backGeo, obj.backBase);
         }
 
         // Dynamic ground shadow & selection ring respond smoothly to bounce!
@@ -1874,11 +2014,15 @@ window.ENFOS = window.ENFOS || {};
           obj.selRing.scale.set(sr, 1, sr);
         }
 
-        // Color tint on hit / titan rage / buff
-        if (h.hitFlash > 0) obj.spMat.color.setHex(0xffc2c2);
-        else if (h.buffs.titanRage) obj.spMat.color.setHex(0xff8c7a);
-        else if (h.castAnim > 0.25) obj.spMat.color.setHex(0xd6f4ff);
-        else obj.spMat.color.setHex(0xffffff);
+        // Lit color & emissive tint on hit / titan rage / cast across BOTH sculpted relief shells!
+        const tintHex = h.hitFlash > 0 ? 0xffb8b8 : h.buffs.titanRage ? 0xff8c7a : h.castAnim > 0.25 ? 0xd6f4ff : 0xffffff;
+        const emInt = h.hitFlash > 0 ? 0.95 : h.castAnim > 0.25 ? 0.78 : 0.44;
+        obj.spMat.color.setHex(tintHex);
+        obj.spMat.emissiveIntensity = emInt;
+        if (obj.backMat) {
+          obj.backMat.color.setHex(tintHex);
+          obj.backMat.emissiveIntensity = emInt;
+        }
 
         obj.orbitGroup.rotation.y = t * 1.75;
         obj.orbitGroup.position.y = 2.8 + Math.sin(t * 2.5) * 0.25;
