@@ -5,7 +5,15 @@ window.ENFOS = window.ENFOS || {};
   // with clean localStorage fallback when opened offline via file://)
   const TOKEN_KEY = "enfos_session_token_v1";
   const LOCAL_USERS_KEY = "enfos_local_users_v1";
+  const MIRROR_KEY = "enfos_acc_mirror_v1";
   const LAST_USER_KEY = "enfos_last_user_v1";
+
+  function loadMirror() {
+    try { return JSON.parse(localStorage.getItem(MIRROR_KEY) || "{}") || {}; } catch (_) { return {}; }
+  }
+  function saveMirror(m) {
+    try { localStorage.setItem(MIRROR_KEY, JSON.stringify(m)); } catch (_) {}
+  }
 
   function isServerMode() {
     return typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:");
@@ -92,6 +100,7 @@ window.ENFOS = window.ENFOS || {};
             this.user = data.user;
             this.isOffline = false;
             try { localStorage.setItem(TOKEN_KEY, this.token); } catch (_) {}
+            this.saveAccountMirror(name, pass, data.user.talents);
           }
           return data;
         } catch (_) {
@@ -129,6 +138,40 @@ window.ENFOS = window.ENFOS || {};
             this.user = data.user;
             this.isOffline = false;
             try { localStorage.setItem(TOKEN_KEY, this.token); } catch (_) {}
+            // If server account has fewer points than local mirror (e.g. re-created after Render disk wipe), restore!
+            const key = name.toLowerCase();
+            const mirror = loadMirror()[key];
+            if (mirror && mirror.passCheckHash === simpleHash(`enfos:${key}:${pass}`) && mirror.talents && (mirror.talents.earned || 0) > (data.user.talents.earned || 0)) {
+              const sync = await postJson("/api/sync-talents", {
+                token: this.token,
+                earned: mirror.talents.earned || 0,
+                runs: mirror.talents.runs || 0,
+                alloc: mirror.talents.alloc || {},
+              });
+              if (sync && sync.ok && sync.talents) this.user.talents = sync.talents;
+            }
+            this.saveAccountMirror(this.user.username, pass, this.user.talents);
+            return { ...data, user: this.user };
+          }
+          // Render Free wipes server/users.json on restart/redeploy: auto-restore from local browser mirror if password matches!
+          if (data && data.notFound) {
+            const key = name.toLowerCase();
+            const mirror = loadMirror()[key];
+            if (mirror && mirror.passCheckHash === simpleHash(`enfos:${key}:${pass}`)) {
+              const restored = await postJson("/api/register", {
+                username: mirror.username || name,
+                password: pass,
+                restoreTalents: mirror.talents || { earned: 0, alloc: {}, runs: 0 },
+              });
+              if (restored && restored.ok) {
+                this.token = restored.token;
+                this.user = restored.user;
+                this.isOffline = false;
+                try { localStorage.setItem(TOKEN_KEY, this.token); } catch (_) {}
+                this.saveAccountMirror(this.user.username, pass, this.user.talents);
+                return { ok: true, restored: true, token: restored.token, user: restored.user };
+              }
+            }
           }
           return data;
         } catch (_) {
@@ -155,6 +198,7 @@ window.ENFOS = window.ENFOS || {};
           const data = await postJson("/api/save-talents", { token: this.token, alloc: talentsObj.alloc || {} });
           if (data && data.ok && data.talents) {
             this.user.talents = data.talents;
+            this.updateMirrorTalents(data.talents);
             return { ok: true, talents: data.talents };
           }
           return data || { ok: false, message: "Falha ao salvar árvore." };
@@ -183,6 +227,7 @@ window.ENFOS = window.ENFOS || {};
           const data = await postJson("/api/reset-talents", { token: this.token });
           if (data && data.ok && data.talents) {
             this.user.talents = data.talents;
+            this.updateMirrorTalents(data.talents);
             return { ok: true, talents: data.talents };
           }
           return data || { ok: false, message: "Falha ao resetar." };
@@ -200,19 +245,69 @@ window.ENFOS = window.ENFOS || {};
       return { ok: true, talents: this.user.talents };
     }
 
-    async syncLocalEndgame(talentsObj) {
-      if (!this.user || !this.isOffline) return;
+    saveAccountMirror(username, password, talents) {
+      const key = String(username || "").trim().toLowerCase();
+      if (!key) return;
+      const m = loadMirror();
+      m[key] = {
+        username: String(username).trim(),
+        passCheckHash: simpleHash(`enfos:${key}:${password}`),
+        talents: {
+          earned: (talents && talents.earned) || 0,
+          runs: (talents && talents.runs) || 0,
+          alloc: { ...((talents && talents.alloc) || {}) },
+        },
+      };
+      saveMirror(m);
+    }
+
+    updateMirrorTalents(talents) {
+      if (!this.user) return;
       const key = this.user.username.toLowerCase();
-      const users = loadLocalUsers();
-      if (users[key]) {
-        users[key].talents = {
-          earned: talentsObj.earned || 0,
-          runs: talentsObj.runs || 0,
-          alloc: { ...(talentsObj.alloc || {}) },
+      const m = loadMirror();
+      if (m[key]) {
+        m[key].talents = {
+          earned: (talents && talents.earned) || 0,
+          runs: (talents && talents.runs) || 0,
+          alloc: { ...((talents && talents.alloc) || {}) },
         };
-        saveLocalUsers(users);
-        this.user.talents = users[key].talents;
+        saveMirror(m);
       }
+    }
+
+    async syncEndgame(talentsObj, pushToServer = true) {
+      if (!this.user || !talentsObj) return;
+      const clean = {
+        earned: talentsObj.earned || 0,
+        runs: talentsObj.runs || 0,
+        alloc: { ...(talentsObj.alloc || {}) },
+      };
+      this.user.talents = clean;
+      if (this.isOffline) {
+        const key = this.user.username.toLowerCase();
+        const users = loadLocalUsers();
+        if (users[key]) {
+          users[key].talents = clean;
+          saveLocalUsers(users);
+        }
+        return;
+      }
+      this.updateMirrorTalents(clean);
+      if (pushToServer && isServerMode() && this.token) {
+        try {
+          const res = await postJson("/api/sync-talents", {
+            token: this.token, earned: clean.earned, runs: clean.runs, alloc: clean.alloc,
+          });
+          if (res && res.ok && res.talents) {
+            this.user.talents = res.talents;
+            this.updateMirrorTalents(res.talents);
+          }
+        } catch (_) {}
+      }
+    }
+
+    async syncLocalEndgame(talentsObj) {
+      return this.syncEndgame(talentsObj, !this.isOffline);
     }
 
     async logout() {

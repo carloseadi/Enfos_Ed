@@ -167,25 +167,36 @@ function attachWsClient(socket, onMessage, onClose) {
   return client;
 }
 
-// ==================== ACCOUNT & TALENT PERSISTENCE (scrypt + users.json) ====================
-const USERS_FILE = path.join(__dirname, "users.json");
-const sessions = new Map(); // token -> userKey (lower-case username)
+// ==================== ACCOUNT & TALENT PERSISTENCE (scrypt + DATA_DIR/users.json + sessions.json) ====================
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+try { if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) {}
+const USERS_FILE = path.join(DATA_DIR, "users.json");
+const SESSIONS_FILE = path.join(DATA_DIR, "sessions.json");
 
-function loadUsers() {
+function loadJsonFile(filePath, fallback) {
   try {
-    if (!fs.existsSync(USERS_FILE)) return {};
-    return JSON.parse(fs.readFileSync(USERS_FILE, "utf8")) || {};
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, "utf8")) || fallback;
   } catch (_) {
-    return {};
+    return fallback;
   }
 }
-const usersDb = loadUsers();
+const usersDb = loadJsonFile(USERS_FILE, {});
+const sessions = new Map(Object.entries(loadJsonFile(SESSIONS_FILE, {}))); // token -> userKey (lower-case username)
 
 function persistUsers() {
   try {
     fs.writeFileSync(USERS_FILE, JSON.stringify(usersDb, null, 2), "utf8");
   } catch (err) {
     console.error("[USERS] Erro ao salvar users.json:", err.message);
+  }
+}
+
+function persistSessions() {
+  try {
+    fs.writeFileSync(SESSIONS_FILE, JSON.stringify(Object.fromEntries(sessions), null, 2), "utf8");
+  } catch (err) {
+    console.error("[SESSIONS] Erro ao salvar sessions.json:", err.message);
   }
 }
 
@@ -529,30 +540,60 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 409, { ok: false, message: "Esse nome de usuário já está em uso!" });
       }
       const salt = crypto.randomBytes(16).toString("hex");
+      let initTalents = { earned: 0, alloc: {}, runs: 0 };
+      if (body.restoreTalents && typeof body.restoreTalents === "object") {
+        const rEarned = Math.max(0, Math.min(MAX_TALENT_POINTS, Math.floor(body.restoreTalents.earned || 0)));
+        const rRuns = Math.max(0, Math.floor(body.restoreTalents.runs || 0));
+        initTalents = {
+          earned: rEarned,
+          runs: rRuns,
+          alloc: sanitizeAlloc(body.restoreTalents.alloc || {}, rEarned),
+        };
+      }
       usersDb[key] = {
         username: name,
         salt,
         passHash: hashPassword(pass, salt),
-        talents: { earned: 0, alloc: {}, runs: 0 },
+        talents: initTalents,
         bestSurvival: null,
         createdAt: new Date().toISOString(),
       };
       persistUsers();
       const token = crypto.randomBytes(24).toString("hex");
       sessions.set(token, key);
-      return sendJson(res, 200, { ok: true, token, user: publicUser(usersDb[key]) });
+      persistSessions();
+      return sendJson(res, 200, { ok: true, restored: !!(body.restoreTalents), token, user: publicUser(usersDb[key]) });
     }
 
     if (urlPath === "/api/login") {
       const key = String(body.username || "").trim().toLowerCase();
       const pass = String(body.password || "");
       const u = usersDb[key];
-      if (!u || !verifyPassword(pass, u.salt, u.passHash)) {
-        return sendJson(res, 401, { ok: false, message: "Usuário ou senha incorretos." });
+      if (!u) {
+        return sendJson(res, 401, { ok: false, notFound: true, message: "Usuário ou senha incorretos." });
+      }
+      if (!verifyPassword(pass, u.salt, u.passHash)) {
+        return sendJson(res, 401, { ok: false, notFound: false, message: "Usuário ou senha incorretos." });
       }
       const token = crypto.randomBytes(24).toString("hex");
       sessions.set(token, key);
+      persistSessions();
       return sendJson(res, 200, { ok: true, token, user: publicUser(u) });
+    }
+
+    if (urlPath === "/api/sync-talents") {
+      const found = getUserByToken(body.token);
+      if (!found) return sendJson(res, 401, { ok: false, message: "Sessão expirada." });
+      const curEarned = Math.min(MAX_TALENT_POINTS, Math.floor((found.user.talents && found.user.talents.earned) || 0));
+      const inEarned = Math.max(curEarned, Math.min(MAX_TALENT_POINTS, Math.floor(body.earned || 0)));
+      const inRuns = Math.max(found.user.talents.runs || 0, Math.floor(body.runs || 0));
+      found.user.talents.earned = inEarned;
+      found.user.talents.runs = inRuns;
+      if (body.alloc && typeof body.alloc === "object") {
+        found.user.talents.alloc = sanitizeAlloc(body.alloc, inEarned);
+      }
+      persistUsers();
+      return sendJson(res, 200, { ok: true, talents: publicUser(found.user).talents });
     }
 
     if (urlPath === "/api/me") {
@@ -590,7 +631,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (urlPath === "/api/logout") {
-      if (body.token) sessions.delete(body.token);
+      if (body.token) { sessions.delete(body.token); persistSessions(); }
       return sendJson(res, 200, { ok: true });
     }
 

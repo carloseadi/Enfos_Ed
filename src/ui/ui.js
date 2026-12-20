@@ -286,6 +286,7 @@ window.ENFOS = window.ENFOS || {};
         this.el.mpModal.classList.remove("hidden");
       };
       this.net.onTalentReward = () => {
+        if (this.auth && this.auth.user) this.auth.syncEndgame(this.game.talents, false);
         this.refreshTalentBadges();
         if (!this.el.endModal.classList.contains("hidden")) {
           this.showEndgame(this.game.state === "victory");
@@ -1666,7 +1667,7 @@ window.ENFOS = window.ENFOS || {};
       const earnedNow = g.lastTalentReward || 0;
       const talTotal = (g.talents && g.talents.earned) || 0;
       const talBanner = `<div class="eg-talent-banner">🌳 +${earnedNow} Ponto(s) de Talento ganho(s)! &nbsp;(Total acumulado: ${talTotal} / ${MAX_TALENT_POINTS || 100})</div>`;
-      if (this.auth && this.auth.user && this.auth.isOffline) this.auth.syncLocalEndgame(g.talents);
+      if (this.auth && this.auth.user) this.auth.syncEndgame(g.talents, !g.isMultiplayer);
       this.refreshTalentBadges();
       if (isPvp) {
         const s0 = (g.pvpScore && g.pvpScore[0]) || 0;
